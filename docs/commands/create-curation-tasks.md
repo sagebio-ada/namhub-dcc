@@ -32,7 +32,7 @@ what the command will create. It creates nothing.
 | Column | Required | Description |
 | --- | --- | --- |
 | `folder_name` | Yes | Name of the folder for the task. The command uses an existing folder with this name under the parent, or creates it. |
-| `schema_uri` | Yes | Registered JSON schema ID, in the form `<organization>-<name>-<version>`. |
+| `schema_uri` | Yes | Registered JSON schema ID, in the form `<organization>-<name>-<version>` or `<organization>-<name>`. Without a version, Synapse uses the latest version. |
 | `record_or_file` | Yes | `record` for a RecordSet task, `file` for a file task. |
 | `upsert_keys` | For `record` rows | Columns that identify one record. Separate names with `;`. Leave blank for `file` rows. |
 | `task_name` | No | Start of the RecordSet, file view and CurationTask names. Default: `<organization>_<name>` from the schema ID. Set it when two rows use the same schema. |
@@ -70,6 +70,7 @@ For each row, the command uses or creates the folder, then creates:
   shows the view.
 
 The task instructions are the schema description, followed by the schema ID.
+If the schema has no description, the instructions are only the schema ID.
 
 ## Behavior notes
 

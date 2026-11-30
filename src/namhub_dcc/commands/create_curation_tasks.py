@@ -76,12 +76,17 @@ def add_parser(subparsers):
 def entity_prefix(schema_uri):
     """Return ``<organization>_<name>`` for a URI such as ``NAMhub-Biospecimen-4.0.0``.
 
+    The version is optional: ``NAMhub-Biospecimen`` also gives
+    ``NAMhub_Biospecimen``.
+
     It is the start of the RecordSet, file view and CurationTask names when a
     row has no ``task_name``.
     """
-    parts = schema_uri.rsplit("-", 2)
-    if len(parts) < 3 or not all(parts):
-        raise ValueError(f"schema_uri {schema_uri!r} is not <organization>-<name>-<version>")
+    parts = schema_uri.split("-")
+    if len(parts) not in (2, 3) or not all(parts):
+        raise ValueError(
+            f"schema_uri {schema_uri!r} is not <organization>-<name>[-<version>]"
+        )
     return f"{parts[0]}_{parts[1]}"
 
 
@@ -146,7 +151,7 @@ def run(args):
             schema = syn.restGET(f"/schema/type/registered/{uri}")
         except Exception as error:  # noqa: BLE001 - report every unknown schema the same way
             sys.exit(f"Schema {uri} is not registered: {error}")
-        descriptions[uri] = schema.get("description") or uri
+        descriptions[uri] = schema.get("description") or ""
 
     folders = {c["name"]: c["id"] for c in syn.getChildren(parent_id, includeTypes=["folder"])}
     tasks = existing_task_names(syn, args.project_id)
@@ -167,21 +172,20 @@ def run(args):
             folder_id = Folder(name=row["folder_name"], parent_id=parent_id).store(synapse_client=syn).id
             log.info("%s: created folder %s", row["folder_name"], folder_id)
 
-        instructions = f"{descriptions[uri]} Schema: {uri}."
+        instructions = f"{descriptions[uri]} Schema: {uri}.".lstrip()
         if kind == "record":
-            result = create_record_based_metadata_task(
+            record_set, task, *_ = create_record_based_metadata_task(
                 synapse_client=syn,
                 project_id=args.project_id,
                 folder_id=folder_id,
                 record_set_name=f"{row['prefix']}_RecordSet",
-                record_set_description=descriptions[uri][:DESCRIPTION_LIMIT],
+                record_set_description=(descriptions[uri] or uri)[:DESCRIPTION_LIMIT],
                 curation_task_name=task_name,
                 upsert_keys=row["upsert_keys"],
                 instructions=instructions,
                 schema_uri=uri,
                 bind_schema_to_record_set=True,
             )
-            record_set, task, *_ = result
             log.info(
                 "%s: folder=%s recordset=%s task=%s keys=%s",
                 row["folder_name"], folder_id, record_set.id, task.task_id, row["upsert_keys"],
