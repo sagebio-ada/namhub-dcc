@@ -30,3 +30,8 @@ jobs:
           namhub-dcc --help
           namhub-dcc create-folders-from-recordset --help
           namhub-dcc create-landscape-task --help
+          namhub-dcc create-curator-task --help
+          namhub-dcc create-curator-task landscape --help
+          namhub-dcc create-curator-task record --help
+          namhub-dcc create-curator-task file --help
+          namhub-dcc create-curator-task dataset --help

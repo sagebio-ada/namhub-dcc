@@ -38,6 +38,14 @@ for a command's options.
   create one Synapse Folder per row of a Synapse RecordSet.
 - [`create-landscape-task`](commands/create-landscape-task.md) — create a
   NAMHub Landscape Task (RecordSet + CurationTask + Grid) in a project folder.
+- [`create-curator-task`](commands/create-curator-task.md) — build a dataset's
+  curation structure from the Landscape: a data folder per Landscape row, and
+  file and record tasks on the newest NAMhub schemas.
+
+## Examples
+
+- [From Landscape to curation tasks](examples/landscape-to-curation.md) — the
+  EXAMPLE project walkthrough: Landscape, folders, ingest, records and tasks.
 
 ## Development
 

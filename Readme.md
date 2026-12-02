@@ -37,6 +37,7 @@ can generate a personal access token from your Synapse account settings page
 | --- | --- |
 | [`create-folders-from-recordset`](https://sagebio-ada.github.io/namhub-dcc/commands/create-folders-from-recordset.html) | Create one Synapse Folder per row of a Synapse RecordSet. |
 | [`create-landscape-task`](https://sagebio-ada.github.io/namhub-dcc/commands/create-landscape-task.html) | Create a NAMHub Landscape Task (RecordSet + CurationTask + Grid) in a project folder. |
+| [`create-curator-task`](https://sagebio-ada.github.io/namhub-dcc/commands/create-curator-task.html) | Build a dataset's curation structure from the Landscape: a data folder per Landscape row, and file and record tasks on the newest NAMhub schemas. |
 
 Run `namhub-dcc --help` to list all commands, or `namhub-dcc <command> --help`
 for a command's options. See the docs linked above for full option tables,
@@ -65,6 +66,18 @@ namhub-dcc create-landscape-task \
 Also available as a plain Python function,
 `namhub_dcc.landscape.create_landscape_task`, for scripting (e.g. creating
 tasks across many folders in a loop).
+
+
+### `create-curator-task`
+
+```bash
+# A data folder per Landscape row, then every file and record task for the dataset
+namhub-dcc create-curator-task dataset --folder-id <dataset folder> --landscape <Landscape RecordSet> --dry-run
+namhub-dcc create-curator-task dataset --folder-id <dataset folder> --landscape <Landscape RecordSet>
+```
+
+Also has `landscape`, `record` and `file` modes. See the
+[walkthrough](docs/examples/landscape-to-curation.md) for a full example.
 
 ---
 
