@@ -10,12 +10,12 @@ run the command.
 
 ```bash
 namhub-dcc create-curation-tasks \
-    --project-id syn78815407 \
+    --project-id syn12345678 \
     --csv tasks.csv
 ```
 
 Run with `--dry-run` first. It checks the CSV and the schemas, and shows
-what the command will create. It creates nothing.
+what the command will create or update. It changes nothing.
 
 ## Options
 
@@ -24,18 +24,21 @@ what the command will create. It creates nothing.
 | `--project-id` | Yes | — | Synapse ID of the project that holds the curation tasks. |
 | `--csv` | Yes | — | Path to the input CSV. See [CSV format](#csv-format). |
 | `--parent-id` | No | the project | Synapse ID of the container for the folders. It must be in `--project-id`. |
-| `--dry-run` | No | off | Check the input and show the plan. Create nothing. |
+| `--dry-run` | No | off | Check the input and show the plan. Change nothing. |
 | `--auth-token` | No | — | Synapse personal access token. Falls back to `SYNAPSE_AUTH_TOKEN` or `~/.synapseConfig`. |
 
 ## CSV format
 
 | Column | Required | Description |
 | --- | --- | --- |
-| `folder_name` | Yes | Name of the folder for the task. The command uses an existing folder with this name under the parent, or creates it. |
+| `folder_name` | Yes | Name of the folder for the task, or a path with `/` between folder names (for example `ABC-Alpha-001/records/biospecimen_records`). The path starts at the parent. The command creates each folder on the path that does not exist. Spaces around a name are removed. A name cannot be empty. |
 | `schema_uri` | Yes | Registered JSON schema ID, in the form `<organization>-<name>-<version>` or `<organization>-<name>`. Without a version, Synapse uses the latest version. |
 | `record_or_file` | Yes | `record` for a RecordSet task, `file` for a file task. |
 | `upsert_keys` | For `record` rows | Columns that identify one record. Separate names with `;`. Leave blank for `file` rows. |
-| `task_name` | No | Start of the RecordSet, file view and CurationTask names. Default: `<organization>_<name>` from the schema ID. Set it when two rows use the same schema. |
+| `task_name` | No | Start of the RecordSet, file view and default CurationTask names. Default: `<organization>_<name>` from the schema ID. Set it when two rows use the same schema. |
+| `curation_task_name` | No | The full name of the CurationTask. Default: `<prefix>_CurationTask`. |
+| `instructions` | No | Instructions for a new CurationTask. Default: the schema description, followed by the schema ID. An existing task keeps its instructions. |
+| `landscape_id` | No | If set, the command writes the annotation `LandscapeId` with this value on the last folder of the path. |
 
 Example:
 
@@ -46,40 +49,53 @@ diagnosis_records,NAMhub-Diagnosis-4.0.0,record,StudyId;IndividualId;Diagnosis
 landscapeId-scRNAseq-level1,NAMhub-SingleCellRNASeqLevel1-4.0.0,file,
 ```
 
-Two rows that use the same schema need a `task_name` on at least one of them:
+Example with folder paths and task names:
 
 ```csv
-folder_name,schema_uri,record_or_file,upsert_keys,task_name
-landscapeA-scRNAseq-level1,NAMhub-SingleCellRNASeqLevel1-4.0.0,file,,landscapeA_scRNAseqLevel1
-landscapeB-scRNAseq-level1,NAMhub-SingleCellRNASeqLevel1-4.0.0,file,,landscapeB_scRNAseqLevel1
+folder_name,schema_uri,record_or_file,upsert_keys,curation_task_name,landscape_id
+ABC-Alpha-001/001-a SingleCellRNASeqLevel1,NAMhub-SingleCellRNASeqLevel1,file,,ABC-Alpha-001-a: SingleCellRNASeqLevel1,ABC-Alpha-001-a
+ABC-Alpha-001/records/biospecimen_records,NAMhub-Biospecimen,record,StudyId;BiospecimenId,ABC-Alpha-001: Biospecimen,
 ```
+
+Two rows can use the same schema if their final task names are different.
+Set `task_name` or `curation_task_name` on at least one of them.
+
+The [`plan-curation-tasks`](plan-curation-tasks.md) command can write this CSV
+from a Landscape.
 
 ## What gets created
 
 In the names below, `<prefix>` is the row's `task_name`, or
 `<organization>_<name>` from the schema ID (for example `NAMhub_Biospecimen`).
-For each row, the command uses or creates the folder, then creates:
+For each row, the command uses or creates the folders on the path, then:
 
-- **`record` rows:** a RecordSet `<prefix>_RecordSet` in the
-  folder. Its columns come from the schema, and the schema is bound to it. The
-  command also creates a CurationTask `<prefix>_CurationTask` with
-  the upsert keys, and a Grid for the RecordSet.
-- **`file` rows:** the schema is bound to the folder. The command creates a
-  file view `<prefix>_FileView` of the folder, a CurationTask
-  `<prefix>_CurationTask`, and a wiki page on the folder that
-  shows the view.
+- **`record` rows:** uses or creates a RecordSet `<prefix>_RecordSet` in the
+  last folder. Its columns come from the schema, and the schema is bound to it.
+  The command also creates or updates a CurationTask with the upsert keys. A
+  new RecordSet also gets a Grid.
+- **`file` rows:** the schema is bound to the last folder. The command creates
+  or reuses a file view `<prefix>_FileView` of the folder, creates or updates a
+  CurationTask, and adds a wiki page on the folder that shows the view.
 
-The task instructions are the schema description, followed by the schema ID.
-If the schema has no description, the instructions are only the schema ID.
+The CurationTask name is `curation_task_name`, or `<prefix>_CurationTask`.
+Every task uses the authorization mode `SOURCE_BENEFACTOR`.
 
 ## Behavior notes
 
 - The command checks the full CSV and every schema before it creates
   anything. If a check fails, it stops and creates nothing. The CSV must not
-  repeat a folder name or a task name.
-- If a CurationTask with the same name is already in the project, the command
-  skips that row. It does not change the existing task.
+  repeat a folder path or a final task name.
+- You can run the command again. If a CurationTask with the same name is
+  already in the project, the command updates it in place. It keeps the
+  instructions of the existing task.
+- If the RecordSet `<prefix>_RecordSet` is already in the folder, the command
+  keeps it. It does not change the RecordSet or its rows. It stores the task
+  for that RecordSet.
 - A file view shows no rows until the folder contains files.
+- With `--dry-run`, the command logs for each row if it would create or update
+  the task, and if each folder on the path exists or is new. For `record` rows
+  it also shows if the RecordSet exists. It can only check this when the
+  folder exists.
 - Use a `--parent-id` that is in `--project-id`. With synapseclient 4.13 or
   later, a task goes to the project of its folder. If the folder is in a
   different project, the command does not find the task when you run it

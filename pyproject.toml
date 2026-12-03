@@ -15,8 +15,9 @@ classifiers = [
     "Operating System :: OS Independent",
 ]
 dependencies = [
-    "synapseclient>=4.11.0",
+    "synapseclient>=4.15.0",
     "pandas",
+    "requests",
 ]
 
 [project.optional-dependencies]

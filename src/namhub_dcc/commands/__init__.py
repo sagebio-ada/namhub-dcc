@@ -8,6 +8,7 @@ from namhub_dcc.commands import (
     create_curation_tasks,
     create_folders_from_recordset,
     create_landscape_task,
+    plan_curation_tasks,
 )
 
-COMMAND_MODULES = [create_curation_tasks, create_folders_from_recordset, create_landscape_task]
+COMMAND_MODULES = [create_curation_tasks, create_folders_from_recordset, create_landscape_task, plan_curation_tasks]

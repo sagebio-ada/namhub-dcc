@@ -6,7 +6,11 @@ Each CSV row names a folder, a registered JSON schema, and the task type:
 - ``file``: the schema is bound to the folder, plus a file view of the
   folder, a CurationTask and a wiki that shows the view.
 
-The folder is created under the parent if it does not exist.
+The folder name can be a path with ``/`` between folder names. The command
+creates each folder on the path that does not exist.
+
+If the CurationTask already exists, the command updates it and keeps its
+instructions. It does not change an existing RecordSet or its rows.
 """
 
 import argparse
@@ -21,6 +25,7 @@ from synapseclient.extensions.curator import (
     create_record_based_metadata_task,
 )
 from synapseclient.models import Folder
+from synapseclient.models.curation import CurationTask, RecordBasedMetadataTaskProperties
 
 from namhub_dcc.auth import login
 
@@ -30,6 +35,8 @@ COMMAND_NAME = "create-curation-tasks"
 REQUIRED_COLUMNS = ("folder_name", "schema_uri", "record_or_file")
 TASK_TYPES = ("record", "file")
 DESCRIPTION_LIMIT = 1000  # maximum length of a Synapse entity description
+AUTHORIZATION_MODE = "SOURCE_BENEFACTOR"
+LANDSCAPE_ID_ANNOTATION = "LandscapeId"
 
 
 def add_parser(subparsers):
@@ -47,9 +54,10 @@ def add_parser(subparsers):
     parser.add_argument(
         "--csv",
         required=True,
-        help="CSV with the columns folder_name, schema_uri and record_or_file, "
-        "plus upsert_keys (required for record rows; names separated by ';') "
-        "and an optional task_name.",
+        help="CSV with the columns folder_name (a name or a path with '/'), "
+        "schema_uri and record_or_file, plus upsert_keys (required for record "
+        "rows; names separated by ';'). Optional columns: task_name, "
+        "curation_task_name, instructions and landscape_id.",
     )
     parser.add_argument(
         "--parent-id",
@@ -66,8 +74,8 @@ def add_parser(subparsers):
     parser.add_argument(
         "--dry-run",
         action="store_true",
-        help="Check the CSV and the schemas, and print what would be created, "
-        "without creating anything.",
+        help="Check the CSV and the schemas, and print what would be created "
+        "or updated, without changing anything.",
     )
     parser.set_defaults(func=run)
     return parser
@@ -108,31 +116,86 @@ def read_rows(path):
                 raise ValueError(f"line {line}: record_or_file must be 'record' or 'file'")
             if row["record_or_file"] == "record" and not row["upsert_keys"]:
                 raise ValueError(f"line {line}: a record row needs upsert_keys")
+            segments = [part.strip() for part in row["folder_name"].split("/")]
+            if not all(segments):
+                raise ValueError(f"line {line}: folder_name {row['folder_name']!r} has an empty folder name")
+            row["folder_path"] = segments
+            row["folder_name"] = "/".join(segments)
             try:
                 row["prefix"] = row.get("task_name") or entity_prefix(row["schema_uri"])
             except ValueError as error:
                 raise ValueError(f"line {line}: {error}") from None
+            row["full_task_name"] = row.get("curation_task_name") or f"{row['prefix']}_CurationTask"
             rows.append(row)
-    for column, label in (("folder_name", "folder_name"), ("prefix", "task name (set task_name on those rows)")):
+    for column, label in (
+        ("folder_name", "folder path"),
+        ("full_task_name", "task name (set task_name or curation_task_name on those rows)"),
+    ):
         repeated = sorted(v for v, n in Counter(r[column] for r in rows).items() if n > 1)
         if repeated:
             raise ValueError(f"repeated {label}: {', '.join(repeated)}")
     return rows
 
 
-def existing_task_names(syn, project_id):
-    """Return the names of the curation tasks in the project.
+def existing_tasks(syn, project_id):
+    """Return the curation tasks in the project as a dict of task name -> REST JSON.
 
     This reads the REST response directly, because ``CurationTask.list`` in
     synapseclient 4.13 raises an error on tasks made before ``taskProperties``.
     """
-    names, body = set(), {"projectId": project_id}
+    tasks, body = {}, {"projectId": project_id}
     while True:
         response = syn.restPOST("/curation/task/list", body=json.dumps(body))
-        names.update(task["dataType"] for task in response.get("page", []))
+        for task in response.get("page", []):
+            tasks[task["dataType"]] = task
         if not response.get("nextPageToken"):
-            return names
+            return tasks
         body["nextPageToken"] = response["nextPageToken"]
+
+
+def find_folder(syn, parent_id, path):
+    """Return the ID of the folder at ``path`` under ``parent_id``, or None."""
+    current = parent_id
+    for name in path:
+        current = syn.findEntityId(name, current)
+        if current is None:
+            return None
+    return current
+
+
+def ensure_folder(syn, parent_id, path):
+    """Return the ID of the folder at ``path``. Create each folder that is missing."""
+    current = parent_id
+    for name in path:
+        found = syn.findEntityId(name, current)
+        if found is None:
+            found = Folder(name=name, parent_id=current).store(synapse_client=syn).id
+            log.info("created folder %r (%s)", name, found)
+        current = found
+    return current
+
+
+def dry_run_row(syn, row, parent_id, task, descriptions):
+    """Log what a row would do, without changing anything."""
+    kind, prefix = row["record_or_file"], row["prefix"]
+    current, new_from = parent_id, None
+    states = []
+    for index, name in enumerate(row["folder_path"]):
+        found = syn.findEntityId(name, current) if current else None
+        states.append(f"{name} ({found or 'new'})")
+        if found is None and new_from is None:
+            new_from = index
+        current = found
+    action = "update" if task else "create"
+    message = f"{row['folder_name']}: would {action} {kind} task {row['full_task_name']!r}; folders: {' / '.join(states)}"
+    if kind == "record":
+        if current is None:
+            message += "; RecordSet: new (folder is new)"
+        else:
+            exists = syn.findEntityId(f"{prefix}_RecordSet", current)
+            message += f"; RecordSet: {'exists, kept' if exists else 'new'}"
+        message += f"; keys={row['upsert_keys']}"
+    log.info("%s", message)
 
 
 def run(args):
@@ -153,42 +216,63 @@ def run(args):
             sys.exit(f"Schema {uri} is not registered: {error}")
         descriptions[uri] = schema.get("description") or ""
 
-    folders = {c["name"]: c["id"] for c in syn.getChildren(parent_id, includeTypes=["folder"])}
-    tasks = existing_task_names(syn, args.project_id)
+    tasks = existing_tasks(syn, args.project_id)
 
     for row in rows:
-        uri, kind = row["schema_uri"], row["record_or_file"]
-        task_name = f"{row['prefix']}_CurationTask"
-        if task_name in tasks:
-            log.info("%s: skipped, task %r already exists", row["folder_name"], task_name)
-            continue
-        folder_id = folders.get(row["folder_name"])
+        uri, kind, prefix = row["schema_uri"], row["record_or_file"], row["prefix"]
+        task_name = row["full_task_name"]
+        task = tasks.get(task_name)
         if args.dry_run:
-            where = folder_id or f"new folder under {parent_id}"
-            keys = f" keys={row['upsert_keys']}" if kind == "record" else ""
-            log.info("%s: would create %s task %r in %s%s", row["folder_name"], kind, task_name, where, keys)
+            dry_run_row(syn, row, parent_id, task, descriptions)
             continue
-        if folder_id is None:
-            folder_id = Folder(name=row["folder_name"], parent_id=parent_id).store(synapse_client=syn).id
-            log.info("%s: created folder %s", row["folder_name"], folder_id)
+        folder_id = ensure_folder(syn, parent_id, row["folder_path"])
+        if row.get("landscape_id"):
+            annotations = syn.get_annotations(folder_id)
+            if annotations.get(LANDSCAPE_ID_ANNOTATION) != [row["landscape_id"]]:
+                annotations[LANDSCAPE_ID_ANNOTATION] = [row["landscape_id"]]
+                syn.set_annotations(annotations)
 
-        instructions = f"{descriptions[uri]} Schema: {uri}.".lstrip()
+        # An existing task keeps its instructions.
+        if task:
+            instructions = task["instructions"]
+        else:
+            instructions = row.get("instructions") or f"{descriptions[uri]} Schema: {uri}.".lstrip()
+        status = "updated" if task else "created"
         if kind == "record":
-            record_set, task, *_ = create_record_based_metadata_task(
-                synapse_client=syn,
-                project_id=args.project_id,
-                folder_id=folder_id,
-                record_set_name=f"{row['prefix']}_RecordSet",
-                record_set_description=(descriptions[uri] or uri)[:DESCRIPTION_LIMIT],
-                curation_task_name=task_name,
-                upsert_keys=row["upsert_keys"],
-                instructions=instructions,
-                schema_uri=uri,
-                bind_schema_to_record_set=True,
-            )
+            record_set_name = f"{prefix}_RecordSet"
+            record_set_id = syn.findEntityId(record_set_name, folder_id)
+            if record_set_id is None:
+                record_set, task_obj, *_ = create_record_based_metadata_task(
+                    synapse_client=syn,
+                    project_id=args.project_id,
+                    folder_id=folder_id,
+                    record_set_name=record_set_name,
+                    record_set_description=(descriptions[uri] or uri)[:DESCRIPTION_LIMIT],
+                    curation_task_name=task_name,
+                    upsert_keys=row["upsert_keys"],
+                    instructions=instructions,
+                    schema_uri=uri,
+                    bind_schema_to_record_set=True,
+                    authorization_mode=AUTHORIZATION_MODE,
+                )
+                record_set_id, task_id = record_set.id, task_obj.task_id
+            else:
+                # create_record_based_metadata_task would overwrite the RecordSet
+                # with an empty template, so store the task directly.
+                task_obj = CurationTask(
+                    data_type=task_name,
+                    project_id=args.project_id,
+                    instructions=instructions,
+                    task_properties=RecordBasedMetadataTaskProperties(
+                        record_set_id=record_set_id,
+                        suggested_authorization_mode=AUTHORIZATION_MODE,
+                    ),
+                ).store(synapse_client=syn)
+                task_id = task_obj.task_id
+                log.info("%s: kept existing RecordSet %s", row["folder_name"], record_set_id)
             log.info(
-                "%s: folder=%s recordset=%s task=%s keys=%s",
-                row["folder_name"], folder_id, record_set.id, task.task_id, row["upsert_keys"],
+                "%s: task %s: folder=%s recordset=%s task=%s keys=%s",
+                row["folder_name"], status, folder_id, record_set_id, task_id, row["upsert_keys"],
             )
         else:
             view_id, task_id = create_file_based_metadata_task(
@@ -197,7 +281,11 @@ def run(args):
                 curation_task_name=task_name,
                 instructions=instructions,
                 attach_wiki=True,
-                entity_view_name=f"{row['prefix']}_FileView",
+                entity_view_name=f"{prefix}_FileView",
                 schema_uri=uri,
+                authorization_mode=AUTHORIZATION_MODE,
             )
-            log.info("%s: folder=%s fileview=%s task=%s", row["folder_name"], folder_id, view_id, task_id)
+            log.info(
+                "%s: task %s: folder=%s fileview=%s task=%s",
+                row["folder_name"], status, folder_id, view_id, task_id,
+            )

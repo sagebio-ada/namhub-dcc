@@ -36,10 +36,17 @@ for a command's options.
 
 - [`create-curation-tasks`](commands/create-curation-tasks.md) — create
   folders and curation tasks (record or file) in a project from a CSV.
+- [`plan-curation-tasks`](commands/plan-curation-tasks.md) — write a CSV for
+  `create-curation-tasks` from a Landscape RecordSet.
 - [`create-folders-from-recordset`](commands/create-folders-from-recordset.md) —
   create one Synapse Folder per row of a Synapse RecordSet.
 - [`create-landscape-task`](commands/create-landscape-task.md) — create a
   NAMHub Landscape Task (RecordSet + CurationTask + Grid) in a project folder.
+
+## Examples
+
+- [From Landscape to curation tasks](examples/landscape-to-curation.md) — plan
+  and create the curation tasks for a dataset.
 
 ## Development
 
