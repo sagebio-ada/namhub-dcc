@@ -101,6 +101,8 @@ folder. The instructions of a file task name the Landscape row and its folder.
 You can run both commands again, for example after the TDC adds Landscape
 rows.
 
-- Existing tasks are updated in place. They keep their instructions.
-- A RecordSet that already exists is kept. Its rows do not change.
+- Existing tasks are updated in place. They keep their instructions and their
+  authorization mode.
+- A RecordSet that already exists is kept. Its rows and upsert keys do not
+  change.
 - Only the new folders, RecordSets and tasks are created.

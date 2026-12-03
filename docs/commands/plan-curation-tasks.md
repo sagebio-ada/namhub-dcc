@@ -47,6 +47,13 @@ For each Landscape row, the file schema comes from `DatasetAssay` and
 `SupportingFile`. If NAMhub has no registered schema for a row, the command
 logs a warning with the `LandscapeId`, assay and level, and writes no row.
 
+The command stops with an error, and writes no CSV, if:
+
+- the Landscape does not have the columns `LandscapeId`, `DatasetGroup`,
+  `DatasetAssay` and `DatasetProcessingLevel`,
+- a `LandscapeId` that gets a file row does not end in `-<NNN>-<letter>`, or
+- a dataset that you give with `--dataset` has no rows.
+
 ## Output
 
 For each dataset, the CSV has one `file` row for each Landscape row that has a

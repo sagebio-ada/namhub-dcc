@@ -28,7 +28,8 @@ CSV_COLUMNS = [
 ]
 RECORD_INSTRUCTIONS = "Please complete all required fields."
 
-# Record schemas: the folder each lives in, and its upsert keys.
+# The record schemas that the plan writes a row for: the folder each lives
+# in, and its upsert keys.
 RECORD_SCHEMAS = {
     "Biospecimen": {"folder": "biospecimen_records", "upsert_keys": ["StudyId", "BiospecimenId"]},
     "Individual": {"folder": "individual_records", "upsert_keys": ["StudyId", "IndividualId"]},
@@ -36,15 +37,14 @@ RECORD_SCHEMAS = {
     "Exposure": {"folder": "exposure_records", "upsert_keys": ["StudyId", "BiospecimenId", "ExposureOrder"]},
     "Treatment": {"folder": "treatment_records", "upsert_keys": ["StudyId", "IndividualId", "TherapeuticAgent"]},
     "Diagnosis": {"folder": "diagnosis_records", "upsert_keys": ["StudyId", "IndividualId", "Diagnosis"]},
-    "IBDDiagnosis": {"folder": "diagnosis_records", "upsert_keys": ["StudyId", "IndividualId", "Diagnosis"]},
 }
-# The record schemas that the plan writes a row for.
-PLAN_RECORD_SCHEMAS = ["Biospecimen", "Individual", "Model", "Exposure", "Treatment", "Diagnosis"]
 RECORDS_FOLDER = "records"
-# NAMhub schemas that are neither file schemas nor record schemas.
+# NAMhub schemas that are not file schemas, other than the record schemas above.
 NON_FILE_SCHEMAS = {
     "Landscape", "Datasets", "Grants", "NAMs", "People", "Publications", "Studies", "NAMPortalDataset",
+    "IBDDiagnosis",
 }
+LANDSCAPE_COLUMNS = ["LandscapeId", "DatasetGroup", "DatasetAssay", "DatasetProcessingLevel"]
 
 # Landscape rows -> file schemas. Processing levels map to schema levels.
 # Auxiliary and Metadata rows go to SupportingFile.
@@ -98,20 +98,29 @@ def landscape_row_schema(assay, level, schemas):
 
 
 def row_folder_name(landscape_id, schema):
-    """``ABC-Alpha-001-a`` + ``Schema`` -> ``001-a Schema``."""
-    *_, number, letter = landscape_id.rsplit("-", 2)
-    return f"{number}-{letter} {schema}"
+    """``ABC-Alpha-001-a`` + ``Schema`` -> ``001-a Schema``.
+
+    Raise ValueError if the LandscapeId does not end in ``-<NNN>-<letter>``.
+    """
+    parts = landscape_id.rsplit("-", 2)
+    if len(parts) < 3 or not all(parts):
+        raise ValueError(f"LandscapeId {landscape_id!r} does not end in -<NNN>-<letter>")
+    return f"{parts[1]}-{parts[2]} {schema}"
 
 
 def plan_rows(landscape, schemas, datasets=None):
     """Return ``(csv_rows, counts)`` for the datasets in a Landscape DataFrame.
 
     ``datasets`` is a list of ``DatasetGroup`` names. Default: every one.
-    Raise ValueError if a requested dataset has no rows.
+    Raise ValueError if a column is missing or a requested dataset has no rows.
     """
+    missing = [c for c in LANDSCAPE_COLUMNS if c not in landscape.columns]
+    if missing:
+        raise ValueError(f"the Landscape is missing the column(s): {', '.join(missing)}")
     if datasets is None:
         datasets = sorted(d for d in landscape["DatasetGroup"].unique() if d)
-    empty = [d for d in datasets if d not in set(landscape["DatasetGroup"])]
+    groups = set(landscape["DatasetGroup"])
+    empty = [d for d in datasets if d not in groups]
     if empty:
         raise ValueError(f"no Landscape rows for dataset(s): {', '.join(empty)}")
 
@@ -138,13 +147,12 @@ def plan_rows(landscape, schemas, datasets=None):
                 "curation_task_name": f"{landscape_id}: {schema}",
                 "instructions": (
                     f"**Landscape row {landscape_id}:** upload its files to the folder `{folder}`."
-                    "\n\nPlease complete all required fields."
+                    f"\n\n{RECORD_INSTRUCTIONS}"
                 ),
                 "landscape_id": landscape_id,
             })
             counts["file"] += 1
-        for schema in PLAN_RECORD_SCHEMAS:
-            spec = RECORD_SCHEMAS[schema]
+        for schema, spec in RECORD_SCHEMAS.items():
             out.append({
                 "folder_name": f"{dataset}/{RECORDS_FOLDER}/{spec['folder']}",
                 "schema_uri": f"{SCHEMA_ORG}-{schema}",

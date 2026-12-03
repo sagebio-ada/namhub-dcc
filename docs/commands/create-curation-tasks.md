@@ -78,7 +78,7 @@ For each row, the command uses or creates the folders on the path, then:
   CurationTask, and adds a wiki page on the folder that shows the view.
 
 The CurationTask name is `curation_task_name`, or `<prefix>_CurationTask`.
-Every task uses the authorization mode `SOURCE_BENEFACTOR`.
+A new task gets the authorization mode `SOURCE_BENEFACTOR`.
 
 ## Behavior notes
 
@@ -87,10 +87,13 @@ Every task uses the authorization mode `SOURCE_BENEFACTOR`.
   repeat a folder path or a final task name.
 - You can run the command again. If a CurationTask with the same name is
   already in the project, the command updates it in place. It keeps the
-  instructions of the existing task.
+  instructions and the authorization mode of the existing task. A change of
+  authorization mode resets the grid session of a task, so the command does
+  not change it.
 - If the RecordSet `<prefix>_RecordSet` is already in the folder, the command
-  keeps it. It does not change the RecordSet or its rows. It stores the task
-  for that RecordSet.
+  keeps it. It does not change the RecordSet, its rows or its upsert keys.
+  The command ignores the `upsert_keys` of that row. It stores the task for
+  that RecordSet.
 - A file view shows no rows until the folder contains files.
 - With `--dry-run`, the command logs for each row if it would create or update
   the task, and if each folder on the path exists or is new. For `record` rows

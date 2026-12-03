@@ -10,7 +10,8 @@ The folder name can be a path with ``/`` between folder names. The command
 creates each folder on the path that does not exist.
 
 If the CurationTask already exists, the command updates it and keeps its
-instructions. It does not change an existing RecordSet or its rows.
+instructions and authorization mode. It does not change an existing
+RecordSet, its rows or its upsert keys.
 """
 
 import argparse
@@ -153,38 +154,39 @@ def existing_tasks(syn, project_id):
         body["nextPageToken"] = response["nextPageToken"]
 
 
-def find_folder(syn, parent_id, path):
-    """Return the ID of the folder at ``path`` under ``parent_id``, or None."""
-    current = parent_id
-    for name in path:
-        current = syn.findEntityId(name, current)
-        if current is None:
-            return None
-    return current
+def find_child(syn, folders, name, parent_id):
+    """Return the ID of ``name`` under ``parent_id``, or None.
+
+    ``folders`` holds the answers already found, keyed by (parent ID, name),
+    so rows that share folders do not look them up again.
+    """
+    key = (parent_id, name)
+    if key not in folders:
+        folders[key] = syn.findEntityId(name, parent_id)
+    return folders[key]
 
 
-def ensure_folder(syn, parent_id, path):
+def ensure_folder(syn, folders, parent_id, path):
     """Return the ID of the folder at ``path``. Create each folder that is missing."""
     current = parent_id
     for name in path:
-        found = syn.findEntityId(name, current)
+        found = find_child(syn, folders, name, current)
         if found is None:
             found = Folder(name=name, parent_id=current).store(synapse_client=syn).id
+            folders[(current, name)] = found
             log.info("created folder %r (%s)", name, found)
         current = found
     return current
 
 
-def dry_run_row(syn, row, parent_id, task, descriptions):
+def dry_run_row(syn, folders, row, parent_id, task):
     """Log what a row would do, without changing anything."""
     kind, prefix = row["record_or_file"], row["prefix"]
-    current, new_from = parent_id, None
+    current = parent_id
     states = []
-    for index, name in enumerate(row["folder_path"]):
-        found = syn.findEntityId(name, current) if current else None
+    for name in row["folder_path"]:
+        found = find_child(syn, folders, name, current) if current else None
         states.append(f"{name} ({found or 'new'})")
-        if found is None and new_from is None:
-            new_from = index
         current = found
     action = "update" if task else "create"
     message = f"{row['folder_name']}: would {action} {kind} task {row['full_task_name']!r}; folders: {' / '.join(states)}"
@@ -217,26 +219,30 @@ def run(args):
         descriptions[uri] = schema.get("description") or ""
 
     tasks = existing_tasks(syn, args.project_id)
+    folders = {}
 
     for row in rows:
         uri, kind, prefix = row["schema_uri"], row["record_or_file"], row["prefix"]
         task_name = row["full_task_name"]
         task = tasks.get(task_name)
         if args.dry_run:
-            dry_run_row(syn, row, parent_id, task, descriptions)
+            dry_run_row(syn, folders, row, parent_id, task)
             continue
-        folder_id = ensure_folder(syn, parent_id, row["folder_path"])
+        folder_id = ensure_folder(syn, folders, parent_id, row["folder_path"])
         if row.get("landscape_id"):
             annotations = syn.get_annotations(folder_id)
             if annotations.get(LANDSCAPE_ID_ANNOTATION) != [row["landscape_id"]]:
                 annotations[LANDSCAPE_ID_ANNOTATION] = [row["landscape_id"]]
                 syn.set_annotations(annotations)
 
-        # An existing task keeps its instructions.
+        # An existing task keeps its instructions and its authorization mode.
+        # A change of authorization mode resets the task's grid session.
         if task:
             instructions = task["instructions"]
+            mode = task.get("taskProperties", {}).get("suggestedAuthorizationMode")
         else:
             instructions = row.get("instructions") or f"{descriptions[uri]} Schema: {uri}.".lstrip()
+            mode = AUTHORIZATION_MODE
         status = "updated" if task else "created"
         if kind == "record":
             record_set_name = f"{prefix}_RecordSet"
@@ -253,7 +259,7 @@ def run(args):
                     instructions=instructions,
                     schema_uri=uri,
                     bind_schema_to_record_set=True,
-                    authorization_mode=AUTHORIZATION_MODE,
+                    authorization_mode=mode,
                 )
                 record_set_id, task_id = record_set.id, task_obj.task_id
             else:
@@ -265,14 +271,17 @@ def run(args):
                     instructions=instructions,
                     task_properties=RecordBasedMetadataTaskProperties(
                         record_set_id=record_set_id,
-                        suggested_authorization_mode=AUTHORIZATION_MODE,
+                        suggested_authorization_mode=mode,
                     ),
                 ).store(synapse_client=syn)
                 task_id = task_obj.task_id
-                log.info("%s: kept existing RecordSet %s", row["folder_name"], record_set_id)
+                log.info(
+                    "%s: kept existing RecordSet %s and its upsert keys",
+                    row["folder_name"], record_set_id,
+                )
             log.info(
-                "%s: task %s: folder=%s recordset=%s task=%s keys=%s",
-                row["folder_name"], status, folder_id, record_set_id, task_id, row["upsert_keys"],
+                "%s: task %s: folder=%s recordset=%s task=%s",
+                row["folder_name"], status, folder_id, record_set_id, task_id,
             )
         else:
             view_id, task_id = create_file_based_metadata_task(
@@ -283,7 +292,7 @@ def run(args):
                 attach_wiki=True,
                 entity_view_name=f"{prefix}_FileView",
                 schema_uri=uri,
-                authorization_mode=AUTHORIZATION_MODE,
+                authorization_mode=mode,
             )
             log.info(
                 "%s: task %s: folder=%s fileview=%s task=%s",
