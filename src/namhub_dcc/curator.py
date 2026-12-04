@@ -1,21 +1,23 @@
 """Create NAMHub curator tasks in Synapse.
 
-Three kinds of task, matching the layout of the NAMhub 4.1.0 test structure
-(ComplementARIE-NAMHub-Admin > TEST-content > namhub-4.1.0-test):
+Three kinds of task:
 
 * **Landscape task** - a RecordSet bound to the newest ``NAMhub-Landscape``
   schema, where a TDC declares the datasets it will upload.
-* **Record task** - a RecordSet bound to a record schema (``Biospecimen``,
-  ``Individual``, ``Model``, ...) for sample-level metadata.
+* **Record task** - a RecordSet bound to a record schema (``NAMs``,
+  ``Model``, ``Individual``, ``Biospecimen``, ...). There is one set of
+  records per TDC, ``<TDC>_<Schema>_RecordSet``, in a shared ``records``
+  folder, so every dataset references the same NAMs, models and samples.
 * **File task** - a data folder bound to a file schema
   (``SingleCellRNASeqLevel1``, ...), plus an EntityView over its files.
 
-``create_dataset_tasks`` builds every record and file task for one dataset
-folder laid out like the template::
+Layout::
 
-    <dataset>/
-        <FileSchema>/                 -> file task, view "<FileSchema> files" beside it
-        records/<kind>_records/       -> record task on NAMhub_<Schema>_RecordSet
+    Data/
+        records/
+            <TDC>_<Schema>_RecordSet     -> record task "<TDC>: <Schema>"  (create_records_tasks)
+        <dataset>/
+            <NNN-x> <FileSchema>/        -> file task, view "<folder> files" beside it  (create_dataset_tasks)
 
 All functions are safe to re-run: tasks are matched by name within the
 project and updated, RecordSets are matched by name within their folder and
@@ -56,20 +58,22 @@ LANDSCAPE_COLUMN_ORDER = [
     "DataContributionLead", "StudyName", "StudyAim", "Comments",
 ]
 
-# Record schemas: the records/ subfolder each lives in, and its upsert keys.
-RECORD_SCHEMAS: dict[str, dict] = {
-    "Biospecimen": {"folder": "biospecimen_records", "upsert_keys": ["StudyId", "BiospecimenId"]},
-    "Individual": {"folder": "individual_records", "upsert_keys": ["StudyId", "IndividualId"]},
-    "Model": {"folder": "model_records", "upsert_keys": ["ModelId"]},
-    "Exposure": {"folder": "exposure_records", "upsert_keys": ["StudyId", "BiospecimenId", "ExposureOrder"]},
-    "Treatment": {"folder": "treatment_records", "upsert_keys": ["StudyId", "IndividualId", "TherapeuticAgent"]},
-    "Diagnosis": {"folder": "diagnosis_records", "upsert_keys": ["StudyId", "IndividualId", "Diagnosis"]},
-    "IBDDiagnosis": {"folder": "diagnosis_records", "upsert_keys": ["StudyId", "IndividualId", "Diagnosis"]},
+# Record schemas and their upsert keys.
+RECORD_SCHEMAS: dict[str, list[str]] = {
+    "NAMs": ["NamId"],
+    "Model": ["ModelId"],
+    "Individual": ["StudyId", "IndividualId"],
+    "Biospecimen": ["StudyId", "BiospecimenId"],
+    "Exposure": ["StudyId", "BiospecimenId", "ExposureOrder"],
+    "Treatment": ["StudyId", "IndividualId", "TherapeuticAgent"],
+    "Diagnosis": ["StudyId", "IndividualId", "Diagnosis"],
+    "IBDDiagnosis": ["StudyId", "IndividualId", "Diagnosis"],
 }
-RECORDS_FOLDER = "records"
+# Record sets every TDC gets by default.
+DEFAULT_RECORD_SCHEMAS = ["NAMs", "Model", "Individual", "Biospecimen", "Exposure"]
 # NAMhub schemas that are neither file nor record schemas.
 NON_FILE_SCHEMAS = {
-    "Landscape", "Datasets", "Grants", "NAMs", "People", "Publications", "Studies", "NAMPortalDataset",
+    "Landscape", "Datasets", "Grants", "People", "Publications", "Studies", "NAMPortalDataset",
 }
 
 
@@ -83,8 +87,8 @@ class TaskResult:
     view_id: str | None = None
 
 
-def record_set_name(schema: str) -> str:
-    return f"NAMhub_{schema}_RecordSet"
+def record_set_name(tdc: str, schema: str) -> str:
+    return f"{tdc}_{schema}_RecordSet"
 
 
 def _entity_name(syn: Synapse, entity_id: str) -> str:
@@ -219,17 +223,10 @@ def create_landscape_task(
     return TaskResult("landscape", task_name, _task_id(syn, folder_id, task_name), uri, rs.id)
 
 
-def _dataset_folder_name(syn: Synapse, folder_id: str) -> str:
-    """Name of the dataset folder above a data or records folder."""
-    entity = syn.get(folder_id, downloadFile=False)
-    while entity.name == RECORDS_FOLDER or entity.name.endswith("_records"):
-        entity = syn.get(entity.parentId, downloadFile=False)
-    return entity.name
-
-
 def create_record_task(
     folder_id: str,
     schema: str,
+    tdc: str,
     task_name: str | None = None,
     instructions: str | None = None,
     upsert_keys: list[str] | None = None,
@@ -238,23 +235,59 @@ def create_record_task(
     *,
     synapse_client: Synapse,
 ) -> TaskResult:
-    """Create (or update) ``NAMhub_<schema>_RecordSet`` in ``folder_id`` and its task.
+    """Create (or update) a TDC's ``<tdc>_<schema>_RecordSet`` in ``folder_id`` and its task.
 
-    The task is named ``<dataset folder>: <schema>`` by default.
+    The task is named ``<tdc>: <schema>`` by default.
     """
     syn = synapse_client
     if upsert_keys is None:
         if schema not in RECORD_SCHEMAS:
             raise ValueError(f"No default upsert keys for {schema!r}; pass upsert_keys.")
-        upsert_keys = RECORD_SCHEMAS[schema]["upsert_keys"]
+        upsert_keys = RECORD_SCHEMAS[schema]
     uri = schema_uri(schema, schema_version)
-    dataset = _dataset_folder_name(syn, folder_id)
-    task_name = task_name or f"{dataset}: {schema}"
+    task_name = task_name or f"{tdc}: {schema}"
     rs = _upsert_record_set(
-        syn, folder_id, record_set_name(schema), f"{schema} records for {dataset}",
+        syn, folder_id, record_set_name(tdc, schema), f"{schema} records for {tdc}",
         task_name, upsert_keys, instructions, uri, None, assignee_principal_id,
     )
     return TaskResult("record", task_name, _task_id(syn, folder_id, task_name), uri, rs.id)
+
+
+def plan_records_tasks(
+    records_folder_id: str, tdc: str, schemas: list[str] | None = None, *, synapse_client: Synapse
+) -> list[dict]:
+    """The record sets a TDC's shared records folder needs.
+
+    ``schemas`` defaults to ``DEFAULT_RECORD_SCHEMAS`` plus any other
+    ``<tdc>_<Schema>_RecordSet`` already in the folder.
+    """
+    syn = synapse_client
+    schemas = list(schemas or DEFAULT_RECORD_SCHEMAS)
+    existing = {c["name"]: c["id"] for c in syn.getChildren(records_folder_id, includeTypes=["recordset"])}
+    prefix, suffix = f"{tdc}_", "_RecordSet"
+    for name in existing:
+        schema = name[len(prefix):-len(suffix)] if name.startswith(prefix) and name.endswith(suffix) else None
+        if schema and schema not in schemas:
+            schemas.append(schema)
+    return [{"schema": s, "record_set_name": record_set_name(tdc, s),
+             "record_set_id": existing.get(record_set_name(tdc, s))} for s in schemas]
+
+
+def create_records_tasks(
+    records_folder_id: str,
+    tdc: str,
+    schemas: list[str] | None = None,
+    schema_version: str | None = None,
+    assignee_principal_id: str | None = None,
+    *,
+    synapse_client: Synapse,
+) -> list[TaskResult]:
+    """Create or update every record set and task in a TDC's shared records folder."""
+    return [
+        create_record_task(records_folder_id, item["schema"], tdc, schema_version=schema_version,
+                           assignee_principal_id=assignee_principal_id, synapse_client=synapse_client)
+        for item in plan_records_tasks(records_folder_id, tdc, schemas, synapse_client=synapse_client)
+    ]
 
 
 def _schema_columns(syn: Synapse, folder: Folder):
@@ -442,37 +475,17 @@ def create_row_folders(
 
 
 def plan_dataset_tasks(dataset_folder_id: str, *, synapse_client: Synapse) -> list[dict]:
-    """Work out which record and file tasks a dataset folder needs.
+    """The file tasks a dataset folder needs: one per child folder named
+    ``<schema>`` or ``<row> <schema>`` for a NAMhub file schema.
 
-    * Each child folder named ``<schema>`` or ``<row> <schema>`` for a NAMhub
-      file schema gets a file task.
-    * Each folder under ``records/`` gets a record task for the record schema
-      matching its name (``biospecimen_records`` -> ``Biospecimen``), or for
-      the schema named by the ``NAMhub_<Schema>_RecordSet`` inside it.
+    Record tasks are per TDC, not per dataset; see ``create_records_tasks``.
     """
-    syn = synapse_client
     file_schemas = _file_schemas()
-    by_folder = {}
-    for schema, spec in RECORD_SCHEMAS.items():
-        by_folder.setdefault(spec["folder"], schema)  # Diagnosis before IBDDiagnosis
-
     plan = []
-    for child in syn.getChildren(dataset_folder_id, includeTypes=["folder"]):
+    for child in synapse_client.getChildren(dataset_folder_id, includeTypes=["folder"]):
         match = _ROW_FOLDER.match(child["name"])
         if match and match.group("schema") in file_schemas:
             plan.append({"kind": "file", "schema": match.group("schema"), "folder_id": child["id"]})
-        elif child["name"] == RECORDS_FOLDER:
-            for sub in syn.getChildren(child["id"], includeTypes=["folder"]):
-                schema = by_folder.get(sub["name"])
-                for rs in syn.getChildren(sub["id"], includeTypes=["recordset"]):
-                    name = rs["name"]
-                    if name.startswith("NAMhub_") and name.endswith("_RecordSet"):
-                        schema = name[len("NAMhub_"):-len("_RecordSet")]
-                if schema:
-                    plan.append({"kind": "record", "schema": schema, "folder_id": sub["id"]})
-                else:
-                    log.warning("Skipping %s/%s: can't tell which record schema it holds",
-                                RECORDS_FOLDER, sub["name"])
     return plan
 
 
@@ -484,24 +497,15 @@ def create_dataset_tasks(
     *,
     synapse_client: Synapse,
 ) -> list[TaskResult]:
-    """Create or update every record and file task for one dataset folder.
+    """Create or update every file task for one dataset folder.
 
     With ``landscape_record_set_id``, first creates a data folder for each of
     the dataset's Landscape rows (see ``create_row_folders``).
     """
     if landscape_record_set_id:
         create_row_folders(dataset_folder_id, landscape_record_set_id, synapse_client=synapse_client)
-    results = []
-    for item in plan_dataset_tasks(dataset_folder_id, synapse_client=synapse_client):
-        if item["kind"] == "file":
-            result = create_file_task(
-                item["folder_id"], item["schema"], schema_version=schema_version,
-                assignee_principal_id=assignee_principal_id, synapse_client=synapse_client,
-            )
-        else:
-            result = create_record_task(
-                item["folder_id"], item["schema"], schema_version=schema_version,
-                assignee_principal_id=assignee_principal_id, synapse_client=synapse_client,
-            )
-        results.append(result)
-    return results
+    return [
+        create_file_task(item["folder_id"], item["schema"], schema_version=schema_version,
+                         assignee_principal_id=assignee_principal_id, synapse_client=synapse_client)
+        for item in plan_dataset_tasks(dataset_folder_id, synapse_client=synapse_client)
+    ]

@@ -7,9 +7,10 @@ tasks, using the EXAMPLE project
 [syn73675040](https://www.synapse.org/Synapse:syn73675040) and the public GEO
 series [GSE293390](https://www.ncbi.nlm.nih.gov/geo/query/acc.cgi?acc=GSE293390)
 (single-cell RNA-seq of a bioengineered leukemia chip treated with CAR T
-cells). The structure copies the NAMhub 4.1.0 test structure in
+cells). The data folders follow the NAMhub 4.1.0 test structure in
 ComplementARIE-NAMHub-Admin › TEST-content › namhub-4.1.0-test
-([syn78844397](https://www.synapse.org/Synapse:syn78844397)).
+([syn78844397](https://www.synapse.org/Synapse:syn78844397)); records differ:
+there is one shared set per TDC instead of one per dataset.
 
 Every entity below uses NAMhub **4.1.0** schemas.
 
@@ -20,8 +21,8 @@ Every entity below uses NAMhub **4.1.0** schemas.
 | 1. Landscape submission | The TDC lists its datasets, one row per file type | `create-curator-task landscape` |
 | 2. Folder structure | A dataset folder per `DatasetGroup`, and a data folder per Landscape row | `create-folders-from-recordset`, then `create-curator-task dataset --landscape` |
 | 3. Data ingest | Files go into the data folder for their Landscape row | Synapse upload, or copy/link |
-| 4. RecordSets | Sample-level metadata (Biospecimen, Individual, Model, Exposure) | RecordSets under `records/` |
-| 5. Curator tasks | A file task per data folder and a record task per RecordSet | `create-curator-task dataset` |
+| 4. RecordSets | The TDC's shared NAMs, Model, Individual, Biospecimen and Exposure records | `create-curator-task records` |
+| 5. Curator tasks | A file task per data folder and a record task per RecordSet | `create-curator-task dataset` and `records` |
 
 ## 1. Landscape submission
 
@@ -62,7 +63,7 @@ file.
 namhub-dcc create-folders-from-recordset \
     --record-set-id syn78860630 --name-column DatasetGroup --parent-id syn73675097
 
-# A data folder per Landscape row, then every task (step 5)
+# A data folder per Landscape row, then every file task (step 5)
 namhub-dcc create-curator-task dataset --folder-id syn78860749 --landscape syn78860630
 ```
 
@@ -81,25 +82,30 @@ Count matrices are Level 3 in NAMhub; Level 2 is aligned reads (BAM/CRAM).
 Assays with no NAMhub file schema yet (imaging, ELISA, mass spectrometry, ...)
 get no data folder; the command reports them.
 
-The layout of dataset 001
-([syn78860749](https://www.synapse.org/Synapse:syn78860749)):
+The layout of `Data/`
+([syn73675097](https://www.synapse.org/Synapse:syn73675097)):
 
 ```
-Data/EXAMPLE-LeukemiaOnChip-001/
-├── EXAMPLE-LeukemiaOnChip-001               Dataset, NAMPortalDataset-4.1.0, 8 files
-├── 001-a SingleCellRNASeqLevel1/            2 SRA runs
-├── 001-a SingleCellRNASeqLevel1 files       view
-├── 001-b SingleCellRNASeqLevel3and4/        6 files: matrix, barcodes, features × 2 samples
-├── 001-b SingleCellRNASeqLevel3and4 files   view
-└── records/
-    ├── biospecimen_records/   NAMhub_Biospecimen_RecordSet   2 rows
-    ├── individual_records/    NAMhub_Individual_RecordSet    1 row
-    ├── model_records/         NAMhub_Model_RecordSet         1 row
-    └── exposure_records/      NAMhub_Exposure_RecordSet      2 rows
+Data/
+├── records/                                     shared by every EXAMPLE dataset
+│   ├── EXAMPLE_NAMs_RecordSet                   1 row
+│   ├── EXAMPLE_Model_RecordSet                  1 row
+│   ├── EXAMPLE_Individual_RecordSet             1 row
+│   ├── EXAMPLE_Biospecimen_RecordSet            2 rows
+│   └── EXAMPLE_Exposure_RecordSet               2 rows
+├── EXAMPLE-LeukemiaOnChip-001/
+│   ├── EXAMPLE-LeukemiaOnChip-001               Dataset, NAMPortalDataset-4.1.0, 8 files
+│   ├── 001-a SingleCellRNASeqLevel1/            2 SRA runs
+│   ├── 001-a SingleCellRNASeqLevel1 files       view
+│   ├── 001-b SingleCellRNASeqLevel3and4/        6 files: matrix, barcodes, features × 2 samples
+│   └── 001-b SingleCellRNASeqLevel3and4 files   view
+└── EXAMPLE-LeukemiaOnChip-002/                  same, for the made-up bulk RNA-seq rows
 ```
 
-The `records/` folders, their RecordSets and the Dataset entity were created
-by script for this example; `create-curator-task` doesn't create them yet.
+The Dataset entity was created by script for this example;
+`create-curator-task` doesn't create it yet.
+[syn78860786.2](https://www.synapse.org/Synapse:syn78860786.2) is its
+latest snapshot (v1 was taken before `NamId` was set).
 
 ## 3. Data ingest
 
@@ -116,8 +122,19 @@ file's `ParentFileId` points to its Level 1 file. All 8 files pass validation.
 
 ## 4. RecordSets
 
+```bash
+namhub-dcc create-curator-task records --folder-id syn78871222 --tdc EXAMPLE
+```
+
+There is one set of records per TDC in `Data/records`
+([syn78871222](https://www.synapse.org/Synapse:syn78871222)), so a NAM,
+model or sample used by several datasets is entered once. Datasets and files
+refer to records by ID: the Dataset's `NamId`, and each file's `ModelId`,
+`IndividualId` and `BiospecimenId`.
+
 | RecordSet | Rows | Source |
 | --- | --- | --- |
+| NAMs | 1 (`EXAMPLE-NAM-LeukemiaOnChip`, NAMO `OrganOnChip`) | the paper |
 | Biospecimen | 2 (GSM8881333 on-chip, GSM8881334 off-chip) | GEO sample records |
 | Individual | 1 (REH, the B-ALL cell line's donor) | the cell line named in GEO |
 | Model | 1 (the bioengineered bone marrow leukemia chip) | the paper (doi:10.1038/s41551-025-01428-2) |
@@ -126,8 +143,9 @@ file's `ParentFileId` points to its Level 1 file. All 8 files pass validation.
 ## 5. Curator tasks
 
 ```bash
-namhub-dcc create-curator-task dataset --folder-id syn78860749 --landscape syn78860630 --dry-run
+namhub-dcc create-curator-task records --folder-id syn78871222 --tdc EXAMPLE
 namhub-dcc create-curator-task dataset --folder-id syn78860749 --landscape syn78860630
+namhub-dcc create-curator-task dataset --folder-id syn78860750 --landscape syn78860630
 ```
 
 | Task | Name |
@@ -135,10 +153,9 @@ namhub-dcc create-curator-task dataset --folder-id syn78860749 --landscape syn78
 | 8671 | Complete Data Landscape v3 - LeukemiaOnChip - EXAMPLE |
 | 8672 | EXAMPLE-LeukemiaOnChip-001-a: SingleCellRNASeqLevel1 |
 | 8673 | EXAMPLE-LeukemiaOnChip-001-b: SingleCellRNASeqLevel3and4 |
-| 8674–8677 | EXAMPLE-LeukemiaOnChip-001: Biospecimen, Individual, Model, Exposure |
 | 8678 | EXAMPLE-LeukemiaOnChip-002-a: BulkRNASeqLevel1 |
 | 8679 | EXAMPLE-LeukemiaOnChip-002-b: BulkRNASeqLevel3and4 |
-| 8680–8683 | EXAMPLE-LeukemiaOnChip-002: Biospecimen, Individual, Model, Exposure |
+| 8726, 8676, 8675, 8674, 8677 | EXAMPLE: NAMs, Model, Individual, Biospecimen, Exposure |
 
 A file task's instructions start with the Landscape row it collects. Running
 the command again updates these tasks in place and keeps every RecordSet's rows.
@@ -156,7 +173,8 @@ proposes them):
 | `ReadIndicator` (SRA files) | `R1` | both reads in one file (`R1&R2`) |
 | `CellType` (Biospecimen) | `Other` | B cell (REH) |
 
-Other values to confirm: REH's `CellosaurusId` (CVCL_1650), `Sex=Unknown`,
+Other values to confirm: the NAMs row's NAMO class (`OrganOnChip`) and
+`AccessType=Open`, REH's `CellosaurusId` (CVCL_1650), `Sex=Unknown`,
 the off-chip sample's `BiospecimenType=Other`, and `WorkflowVersion` (Cell
 Ranger's version isn't reported on GEO).
 

@@ -1,6 +1,7 @@
-"""Create NAMHub curator tasks: a TDC's Landscape task, record tasks
-(Biospecimen, Individual, Model, ...), file tasks for schema-bound data
-folders, or every record and file task for a dataset folder at once.
+"""Create NAMHub curator tasks: a TDC's Landscape task, the TDC's shared
+record sets and tasks (NAMs, Model, Individual, Biospecimen, Exposure, ...),
+file tasks for schema-bound data folders, or every file task for a dataset
+folder at once.
 
 Schemas are the newest registered NAMhub versions unless --schema-version is
 given. Re-running updates existing tasks (matched by name) and keeps any rows
@@ -11,12 +12,15 @@ import logging
 
 from namhub_dcc.auth import login
 from namhub_dcc.curator import (
+    DEFAULT_RECORD_SCHEMAS,
     RECORD_SCHEMAS,
     create_dataset_tasks,
     create_file_task,
     create_landscape_task,
     create_record_task,
+    create_records_tasks,
     plan_dataset_tasks,
+    plan_records_tasks,
     plan_row_folders,
 )
 
@@ -42,7 +46,7 @@ def _common(parser, folder_help, task_options=True):
 
 def add_parser(subparsers):
     parser = subparsers.add_parser(
-        COMMAND_NAME, help="Create NAMHub curator tasks (landscape, record, file, dataset).",
+        COMMAND_NAME, help="Create NAMHub curator tasks (landscape, records, record, file, dataset).",
         description=__doc__,
     )
     kinds = parser.add_subparsers(dest="kind", required=True)
@@ -55,8 +59,18 @@ def add_parser(subparsers):
                    help="Default: 'Data Landscape - <program> - <tdc>'.")
     p.set_defaults(func=run_landscape)
 
-    p = kinds.add_parser("record", help="Create a record RecordSet (Biospecimen, ...) and task.")
-    _common(p, "Synapse ID of the folder to create the RecordSet in, e.g. records/biospecimen_records.")
+    p = kinds.add_parser("records", help="Create a TDC's shared record sets and tasks in one folder.")
+    _common(p, "Synapse ID of the TDC's shared records folder, e.g. Data/records.", task_options=False)
+    p.add_argument("--tdc", required=True, help="TDC code, used in names: <TDC>_<Schema>_RecordSet.")
+    p.add_argument("--schema", action="append", default=None, dest="schemas",
+                   help=f"Record schema (repeatable). Default: {', '.join(DEFAULT_RECORD_SCHEMAS)}, "
+                   "plus any other <TDC>_<Schema>_RecordSet already in the folder.")
+    p.add_argument("--dry-run", action="store_true", help="List the record sets without creating them.")
+    p.set_defaults(func=run_records)
+
+    p = kinds.add_parser("record", help="Create one of a TDC's record sets (Biospecimen, ...) and its task.")
+    _common(p, "Synapse ID of the folder to create the RecordSet in, e.g. Data/records.")
+    p.add_argument("--tdc", required=True, help="TDC code, used in names: <TDC>_<Schema>_RecordSet.")
     p.add_argument("--schema", required=True,
                    help=f"Record schema name, e.g. {', '.join(RECORD_SCHEMAS)}.")
     p.add_argument("--upsert-key", action="append", default=None, dest="upsert_keys",
@@ -71,8 +85,8 @@ def add_parser(subparsers):
                    help="Put the view inside the data folder instead of beside it.")
     p.set_defaults(func=run_file)
 
-    p = kinds.add_parser("dataset", help="Create every record and file task for a dataset folder.")
-    _common(p, "Synapse ID of the dataset folder to build every task for.", task_options=False)
+    p = kinds.add_parser("dataset", help="Create every file task for a dataset folder.")
+    _common(p, "Synapse ID of the dataset folder to build every file task for.", task_options=False)
     p.add_argument("--landscape", default=None, metavar="RECORD_SET_ID",
                    help="Landscape RecordSet. First creates a data folder '<NNN-x> <Schema>' for "
                    "each of the dataset's Landscape rows (matched on DatasetGroup = the folder's name).")
@@ -95,10 +109,24 @@ def run_landscape(args):
     ))
 
 
+def run_records(args):
+    syn = login(args.auth_token)
+    if args.dry_run:
+        for item in plan_records_tasks(args.folder_id, args.tdc, args.schemas, synapse_client=syn):
+            log.info("[dry-run] %s -> %s (%s)", item["schema"], item["record_set_name"],
+                     item["record_set_id"] or "new")
+        return
+    results = create_records_tasks(args.folder_id, args.tdc, args.schemas, args.schema_version,
+                                   args.assignee, synapse_client=syn)
+    for result in results:
+        _report(result)
+    log.info("Done. %d task(s) created or updated.", len(results))
+
+
 def run_record(args):
     syn = login(args.auth_token)
     _report(create_record_task(
-        args.folder_id, args.schema, args.task_name, args.instructions, args.upsert_keys,
+        args.folder_id, args.schema, args.tdc, args.task_name, args.instructions, args.upsert_keys,
         args.schema_version, args.assignee, synapse_client=syn,
     ))
 

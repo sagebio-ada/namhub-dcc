@@ -2,14 +2,15 @@
 
 [← Back to docs index](../index.md)
 
-Creates NAMHub curator tasks in Synapse. It has four modes:
+Creates NAMHub curator tasks in Synapse. It has five modes:
 
 | Mode | Creates |
 | --- | --- |
 | `landscape` | A TDC's Landscape RecordSet and its CurationTask, bound to the newest `NAMhub-Landscape` schema. |
-| `record` | A `NAMhub_<Schema>_RecordSet` (Biospecimen, Individual, Model, Exposure, Treatment, Diagnosis, ...) and its CurationTask. |
+| `records` | A TDC's shared record sets, `<TDC>_<Schema>_RecordSet` (NAMs, Model, Individual, Biospecimen, Exposure by default), each with a CurationTask. |
+| `record` | One of a TDC's record sets (any record schema, e.g. Treatment or Diagnosis) and its CurationTask. |
 | `file` | A file schema binding on a data folder, an EntityView over its files, and a file-based CurationTask. |
-| `dataset` | With `--landscape`, a data folder per Landscape row; then every `file` and `record` task for one dataset folder. |
+| `dataset` | With `--landscape`, a data folder per Landscape row; then every `file` task for one dataset folder. |
 
 Every mode binds the **newest registered NAMhub schema version** unless
 `--schema-version` is given, and is safe to re-run:
@@ -21,24 +22,29 @@ Every mode binds the **newest registered NAMhub schema version** unless
   longer has are dropped with a warning).
 - Views are matched by name and reused.
 
-## Dataset folder layout
+## Layout
 
-`dataset` mode works on the layout of the NAMhub 4.1.0 test structure
-(ComplementARIE-NAMHub-Admin › TEST-content › namhub-4.1.0-test). It creates
-the data folders (with `--landscape`), views and tasks. It does **not** yet
-create the `records/` folders or the Dataset entity; create those first.
+There is **one set of records per TDC**, shared by all of its datasets, so a
+NAM, model, individual or biospecimen is entered once and referenced by ID
+(`NamId`, `ModelId`, `IndividualId`, `BiospecimenId`) from every dataset that
+uses it. Each dataset folder holds only its Dataset entity and data folders.
 
 ```
-<dataset folder>/                         named by the Landscape DatasetGroup, e.g. TAMU-ChemicalToxicology-005
-├── <dataset>                             Dataset, bound to NAMPortalDataset
-├── <NNN-x> <FileSchema>/                 one per Landscape row, e.g. "005-a BulkRNASeqLevel1" → file task
-├── <NNN-x> <FileSchema> files            EntityView (created beside the folder)
-└── records/
-    ├── biospecimen_records/              → record task on NAMhub_Biospecimen_RecordSet
-    ├── individual_records/               → Individual
-    ├── model_records/                    → Model
-    └── exposure_records/                 → Exposure (also treatment_records, diagnosis_records)
+Data/
+├── records/                              shared by every dataset → `records` mode
+│   ├── <TDC>_NAMs_RecordSet              task "<TDC>: NAMs"         (key NamId)
+│   ├── <TDC>_Model_RecordSet             task "<TDC>: Model"        (key ModelId)
+│   ├── <TDC>_Individual_RecordSet        task "<TDC>: Individual"   (keys StudyId, IndividualId)
+│   ├── <TDC>_Biospecimen_RecordSet       task "<TDC>: Biospecimen"  (keys StudyId, BiospecimenId)
+│   └── <TDC>_Exposure_RecordSet          task "<TDC>: Exposure"     (keys StudyId, BiospecimenId, ExposureOrder)
+└── <dataset folder>/                     named by the Landscape DatasetGroup, e.g. TAMU-ChemicalToxicology-005
+    ├── <dataset>                         Dataset, bound to NAMPortalDataset (create it yourself)
+    ├── <NNN-x> <FileSchema>/             one per Landscape row, e.g. "005-a BulkRNASeqLevel1" → file task
+    └── <NNN-x> <FileSchema> files        EntityView (created beside the folder)
 ```
+
+This differs from the NAMhub 4.1.0 test structure in the Admin project, which
+has `records/<type>_records/` inside each dataset.
 
 **Data folders map one-to-one to Landscape rows.** With `--landscape`, the
 command reads the rows whose `DatasetGroup` is the dataset folder's name and
@@ -52,10 +58,10 @@ row it collects. Files that are only usable together, such as a 10x MEX
 matrix with its barcodes and features, should be one Landscape row.
 
 A child folder is treated as a data folder when its name is a NAMhub file
-schema, optionally after a row ID (`001-a SingleCellRNASeqLevel1`). A folder under `records/` is matched by its name, or by the
-`NAMhub_<Schema>_RecordSet` it already contains. Task names default to
-`<dataset folder>: <Schema>` for record tasks and `<LandscapeId>: <Schema>` for
-file tasks (or `<dataset folder>: <Schema>` when a folder isn't tied to a row).
+schema, optionally after a row ID (`001-a SingleCellRNASeqLevel1`). File task
+names default to `<LandscapeId>: <Schema>` (or `<dataset folder>: <Schema>`
+when a folder isn't tied to a row). `records` mode also picks up any other
+`<TDC>_<Schema>_RecordSet` already in the folder, such as a Treatment set.
 
 ## Usage
 
@@ -64,12 +70,16 @@ file tasks (or `<dataset folder>: <Schema>` when a folder isn't tied to a row).
 namhub-dcc create-curator-task landscape \
     --folder-id syn76265540 --tdc TAMU --program ChemicalToxicology
 
-# Everything for one dataset folder: a data folder per Landscape row, then every task
+# The TDC's shared record sets and tasks, in Data/records
+namhub-dcc create-curator-task records --folder-id syn78871222 --tdc EXAMPLE --dry-run
+namhub-dcc create-curator-task records --folder-id syn78871222 --tdc EXAMPLE
+
+# Everything for one dataset folder: a data folder per Landscape row, then every file task
 namhub-dcc create-curator-task dataset --folder-id syn78860749 --landscape syn78860630 --dry-run
 namhub-dcc create-curator-task dataset --folder-id syn78860749 --landscape syn78860630
 
 # Single tasks
-namhub-dcc create-curator-task record --folder-id syn78860772 --schema Biospecimen
+namhub-dcc create-curator-task record --folder-id syn78871222 --tdc EXAMPLE --schema Treatment
 namhub-dcc create-curator-task file --folder-id syn78860754   # schema = folder name
 ```
 
@@ -79,12 +89,12 @@ Shared by every mode:
 
 | Option | Description |
 | --- | --- |
-| `--folder-id` | **Required.** Landscape: folder for the RecordSet. Record: folder for the RecordSet. File: the data folder. Dataset: the dataset folder. |
+| `--folder-id` | **Required.** Landscape: folder for the RecordSet. Records/record: the TDC's shared records folder. File: the data folder. Dataset: the dataset folder. |
 | `--schema-version` | Schema version to bind, e.g. `4.1.0`. Default: newest registered. |
 | `--assignee` | Synapse user or team ID to assign the task(s) to. |
 | `--auth-token` | Synapse personal access token. Falls back to `SYNAPSE_AUTH_TOKEN` or `~/.synapseConfig`. |
-| `--task-name` | Not in `dataset` mode. CurationTask name (unique per project). |
-| `--instructions` | Not in `dataset` mode. Instructions shown to the curator. |
+| `--task-name` | Not in `records` or `dataset` mode. CurationTask name (unique per project). |
+| `--instructions` | Not in `records` or `dataset` mode. Instructions shown to the curator. |
 
 Mode-specific:
 
@@ -92,6 +102,9 @@ Mode-specific:
 | --- | --- | --- |
 | `landscape` | `--tdc`, `--program` | **Required.** Used in names: RecordSet `Data Landscape - <program> - <tdc>`, task `Complete Data Landscape - <program> - <tdc>`. Rows are keyed on `LandscapeId` (`<TDC>-<Program>-<NNN>-<letter>`). |
 | `landscape` | `--record-set-name` | Override the RecordSet name. |
+| `records`, `record` | `--tdc` | **Required.** TDC code, used in names: `<TDC>_<Schema>_RecordSet`, task `<TDC>: <Schema>`. |
+| `records` | `--schema` | Record schema, repeatable. Default: NAMs, Model, Individual, Biospecimen, Exposure, plus any other `<TDC>_<Schema>_RecordSet` in the folder. |
+| `records` | `--dry-run` | List the record sets without creating them. |
 | `record` | `--schema` | **Required.** Record schema name. |
 | `record` | `--upsert-key` | Upsert key column, repeatable. Default: the schema's standard keys (e.g. `StudyId` + `BiospecimenId`). |
 | `file` | `--schema` | File schema name. Default: the schema in the folder's name. |
@@ -104,13 +117,14 @@ Mode-specific:
 ```python
 import synapseclient
 from namhub_dcc.curator import (
-    create_dataset_tasks, create_file_task, create_landscape_task, create_record_task,
+    create_dataset_tasks, create_file_task, create_landscape_task, create_records_tasks,
 )
 
 syn = synapseclient.Synapse()
 syn.login()
 
 create_landscape_task("syn76265540", tdc="TAMU", program="ChemicalToxicology", synapse_client=syn)
+create_records_tasks("syn78871222", tdc="EXAMPLE", synapse_client=syn)
 for result in create_dataset_tasks("syn78860749", synapse_client=syn):
     print(result.kind, result.task_name, result.task_id)
 ```
