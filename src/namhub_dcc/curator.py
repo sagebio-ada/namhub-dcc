@@ -91,6 +91,21 @@ def record_set_name(tdc: str, schema: str) -> str:
     return f"{tdc}_{schema}_RecordSet"
 
 
+# How each record type is referenced, for RecordSet descriptions.
+_RECORD_REFERENCE = {
+    "NAMs": "add each NAM once and reference it by NamId from the datasets that use it",
+    "Model": "add each model once and reference it by ModelId from the datasets and files that use it",
+    "Individual": "add each individual once and reference it by IndividualId from the datasets and files that use it",
+    "Biospecimen": "add each biospecimen once and reference it by BiospecimenId from the files that use it",
+    "Exposure": "each exposure is linked to its biospecimen by BiospecimenId",
+}
+
+
+def record_set_description(tdc: str, schema: str) -> str:
+    reference = _RECORD_REFERENCE.get(schema, "add each record once and reference it by ID")
+    return f"{schema} records for all datasets in the {tdc} TDC project. Shared by every dataset: {reference}."
+
+
 def _entity_name(syn: Synapse, entity_id: str) -> str:
     return syn.get(entity_id, downloadFile=False).name
 
@@ -247,7 +262,7 @@ def create_record_task(
     uri = schema_uri(schema, schema_version)
     task_name = task_name or f"{tdc}: {schema}"
     rs = _upsert_record_set(
-        syn, folder_id, record_set_name(tdc, schema), f"{schema} records for {tdc}",
+        syn, folder_id, record_set_name(tdc, schema), record_set_description(tdc, schema),
         task_name, upsert_keys, instructions, uri, None, assignee_principal_id,
     )
     return TaskResult("record", task_name, _task_id(syn, folder_id, task_name), uri, rs.id)
