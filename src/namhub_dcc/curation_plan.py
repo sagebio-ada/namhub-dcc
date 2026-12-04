@@ -126,11 +126,14 @@ def plan_rows(landscape, schemas, datasets=None):
     empty = [d for d in datasets if d not in groups]
     if empty:
         raise ValueError(f"no Landscape rows for dataset(s): {', '.join(empty)}")
+    out, counts = [], {"file": 0, "record": 0, "skipped": 0}
+    if not datasets:
+        return out, counts
     tdcs = sorted({d.split("-")[0] for d in datasets})
     if len(tdcs) > 1:
         raise ValueError(f"the datasets belong to more than one TDC: {', '.join(tdcs)}; use --dataset")
+    tdc = tdcs[0]
 
-    out, counts = [], {"file": 0, "record": 0, "skipped": 0}
     for dataset in datasets:
         rows = landscape[landscape["DatasetGroup"] == dataset].sort_values("LandscapeId")
         for _, row in rows.iterrows():
@@ -158,19 +161,18 @@ def plan_rows(landscape, schemas, datasets=None):
                 "landscape_id": landscape_id,
             })
             counts["file"] += 1
-    for tdc in tdcs:
-        for schema, upsert_keys in RECORD_SCHEMAS.items():
-            out.append({
-                "folder_name": RECORDS_FOLDER,
-                "schema_uri": f"{SCHEMA_ORG}-{schema}",
-                "record_or_file": "record",
-                "upsert_keys": ";".join(upsert_keys),
-                "task_name": f"{tdc}_{schema}",
-                "curation_task_name": f"{tdc}: {schema}",
-                "instructions": RECORD_INSTRUCTIONS,
-                "landscape_id": "",
-            })
-            counts["record"] += 1
+    for schema, upsert_keys in RECORD_SCHEMAS.items():
+        out.append({
+            "folder_name": RECORDS_FOLDER,
+            "schema_uri": f"{SCHEMA_ORG}-{schema}",
+            "record_or_file": "record",
+            "upsert_keys": ";".join(upsert_keys),
+            "task_name": f"{tdc}_{schema}",
+            "curation_task_name": f"{tdc}: {schema}",
+            "instructions": RECORD_INSTRUCTIONS,
+            "landscape_id": "",
+        })
+        counts["record"] += 1
     return out, counts
 
 

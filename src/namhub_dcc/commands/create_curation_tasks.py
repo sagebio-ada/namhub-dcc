@@ -127,10 +127,11 @@ def read_rows(path):
             except ValueError as error:
                 raise ValueError(f"line {line}: {error}") from None
             row["full_task_name"] = row.get("curation_task_name") or f"{row['prefix']}_CurationTask"
+            row["record_set_name"] = f"{row['prefix']}_RecordSet"
             # A file row uses its whole folder. Record rows can share a folder if their RecordSets differ.
             row["target"] = row["folder_name"]
             if row["record_or_file"] == "record":
-                row["target"] += f"/{row['prefix']}_RecordSet"
+                row["target"] += f"/{row['record_set_name']}"
             rows.append(row)
     for column, label in (
         ("target", "file folder or RecordSet"),
@@ -185,7 +186,7 @@ def ensure_folder(syn, folders, parent_id, path):
 
 def dry_run_row(syn, folders, row, parent_id, task):
     """Log what a row would do, without changing anything."""
-    kind, prefix = row["record_or_file"], row["prefix"]
+    kind = row["record_or_file"]
     current = parent_id
     states = []
     for name in row["folder_path"]:
@@ -198,7 +199,7 @@ def dry_run_row(syn, folders, row, parent_id, task):
         if current is None:
             message += "; RecordSet: new (folder is new)"
         else:
-            exists = syn.findEntityId(f"{prefix}_RecordSet", current)
+            exists = syn.findEntityId(row["record_set_name"], current)
             message += f"; RecordSet: {'exists, kept' if exists else 'new'}"
         message += f"; keys={row['upsert_keys']}"
     log.info("%s", message)
@@ -249,7 +250,7 @@ def run(args):
             mode = AUTHORIZATION_MODE
         status = "updated" if task else "created"
         if kind == "record":
-            record_set_name = f"{prefix}_RecordSet"
+            record_set_name = row["record_set_name"]
             record_set_id = syn.findEntityId(record_set_name, folder_id)
             if record_set_id is None:
                 record_set, task_obj, *_ = create_record_based_metadata_task(
