@@ -127,9 +127,13 @@ def read_rows(path):
             except ValueError as error:
                 raise ValueError(f"line {line}: {error}") from None
             row["full_task_name"] = row.get("curation_task_name") or f"{row['prefix']}_CurationTask"
+            # A file row uses its whole folder. Record rows can share a folder if their RecordSets differ.
+            row["target"] = row["folder_name"]
+            if row["record_or_file"] == "record":
+                row["target"] += f"/{row['prefix']}_RecordSet"
             rows.append(row)
     for column, label in (
-        ("folder_name", "folder path"),
+        ("target", "file folder or RecordSet"),
         ("full_task_name", "task name (set task_name or curation_task_name on those rows)"),
     ):
         repeated = sorted(v for v, n in Counter(r[column] for r in rows).items() if n > 1)

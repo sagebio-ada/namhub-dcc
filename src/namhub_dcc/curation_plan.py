@@ -3,12 +3,14 @@
 ``plan_curation_tasks`` reads the rows of a Landscape and writes a CSV for
 ``create-curation-tasks``. It creates nothing in Synapse.
 
-For each dataset (a ``DatasetGroup`` value), the plan has:
+The plan has:
 
-* one file row for each Landscape row that has a NAMhub file schema, in the
-  folder ``<dataset>/<NNN-x> <Schema>``;
-* one record row for each fixed record schema, in the folder
-  ``<dataset>/records/<kind>_records``.
+* for each dataset (a ``DatasetGroup`` value), one file row for each
+  Landscape row that has a NAMhub file schema, in the folder
+  ``<dataset>/<NNN-x> <Schema>``;
+* one record row for each record schema, for the TDC of the datasets. These
+  RecordSets, ``records/<TDC>_<Schema>_RecordSet``, are shared by all
+  datasets of the TDC.
 """
 
 import csv
@@ -28,21 +30,20 @@ CSV_COLUMNS = [
 ]
 RECORD_INSTRUCTIONS = "Please complete all required fields."
 
-# The record schemas that the plan writes a row for: the folder each lives
-# in, and its upsert keys.
+# The record schemas that the plan writes a row for, and their upsert keys.
 RECORD_SCHEMAS = {
-    "Biospecimen": {"folder": "biospecimen_records", "upsert_keys": ["StudyId", "BiospecimenId"]},
-    "Individual": {"folder": "individual_records", "upsert_keys": ["StudyId", "IndividualId"]},
-    "Model": {"folder": "model_records", "upsert_keys": ["ModelId"]},
-    "Exposure": {"folder": "exposure_records", "upsert_keys": ["StudyId", "BiospecimenId", "ExposureOrder"]},
-    "Treatment": {"folder": "treatment_records", "upsert_keys": ["StudyId", "IndividualId", "TherapeuticAgent"]},
-    "Diagnosis": {"folder": "diagnosis_records", "upsert_keys": ["StudyId", "IndividualId", "Diagnosis"]},
+    "NAMs": ["NamId"],
+    "Model": ["ModelId"],
+    "Individual": ["StudyId", "IndividualId"],
+    "Biospecimen": ["StudyId", "BiospecimenId"],
+    "Exposure": ["StudyId", "BiospecimenId", "ExposureOrder"],
 }
+# The folder, under the parent, that holds the shared RecordSets of a TDC.
 RECORDS_FOLDER = "records"
 # NAMhub schemas that are not file schemas, other than the record schemas above.
 NON_FILE_SCHEMAS = {
-    "Landscape", "Datasets", "Grants", "NAMs", "People", "Publications", "Studies", "NAMPortalDataset",
-    "IBDDiagnosis",
+    "Landscape", "Datasets", "Grants", "People", "Publications", "Studies", "NAMPortalDataset",
+    "Treatment", "Diagnosis", "IBDDiagnosis",
 }
 LANDSCAPE_COLUMNS = ["LandscapeId", "DatasetGroup", "DatasetAssay", "DatasetProcessingLevel"]
 
@@ -112,7 +113,9 @@ def plan_rows(landscape, schemas, datasets=None):
     """Return ``(csv_rows, counts)`` for the datasets in a Landscape DataFrame.
 
     ``datasets`` is a list of ``DatasetGroup`` names. Default: every one.
-    Raise ValueError if a column is missing or a requested dataset has no rows.
+    The TDC is the first part of the ``DatasetGroup`` (``ABC`` in
+    ``ABC-Alpha-001``). Raise ValueError if a column is missing, a requested
+    dataset has no rows, or the datasets belong to more than one TDC.
     """
     missing = [c for c in LANDSCAPE_COLUMNS if c not in landscape.columns]
     if missing:
@@ -123,6 +126,9 @@ def plan_rows(landscape, schemas, datasets=None):
     empty = [d for d in datasets if d not in groups]
     if empty:
         raise ValueError(f"no Landscape rows for dataset(s): {', '.join(empty)}")
+    tdcs = sorted({d.split("-")[0] for d in datasets})
+    if len(tdcs) > 1:
+        raise ValueError(f"the datasets belong to more than one TDC: {', '.join(tdcs)}; use --dataset")
 
     out, counts = [], {"file": 0, "record": 0, "skipped": 0}
     for dataset in datasets:
@@ -152,14 +158,15 @@ def plan_rows(landscape, schemas, datasets=None):
                 "landscape_id": landscape_id,
             })
             counts["file"] += 1
-        for schema, spec in RECORD_SCHEMAS.items():
+    for tdc in tdcs:
+        for schema, upsert_keys in RECORD_SCHEMAS.items():
             out.append({
-                "folder_name": f"{dataset}/{RECORDS_FOLDER}/{spec['folder']}",
+                "folder_name": RECORDS_FOLDER,
                 "schema_uri": f"{SCHEMA_ORG}-{schema}",
                 "record_or_file": "record",
-                "upsert_keys": ";".join(spec["upsert_keys"]),
-                "task_name": "",
-                "curation_task_name": f"{dataset}: {schema}",
+                "upsert_keys": ";".join(upsert_keys),
+                "task_name": f"{tdc}_{schema}",
+                "curation_task_name": f"{tdc}: {schema}",
                 "instructions": RECORD_INSTRUCTIONS,
                 "landscape_id": "",
             })

@@ -2,8 +2,9 @@
 
 Reads the rows of a Landscape RecordSet and writes a CSV for
 ``create-curation-tasks``. For each dataset it plans a file task for each
-Landscape row that has a NAMhub file schema, and a record task for each of the
-Biospecimen, Individual, Model, Exposure, Treatment and Diagnosis schemas.
+Landscape row that has a NAMhub file schema. For the TDC of the datasets, it
+plans one shared RecordSet and task for each of the NAMs, Model, Individual,
+Biospecimen and Exposure schemas.
 
 This command creates nothing in Synapse.
 """

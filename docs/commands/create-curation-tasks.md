@@ -31,7 +31,7 @@ what the command will create or update. It changes nothing.
 
 | Column | Required | Description |
 | --- | --- | --- |
-| `folder_name` | Yes | Name of the folder for the task, or a path with `/` between folder names (for example `ABC-Alpha-001/records/biospecimen_records`). The path starts at the parent. The command creates each folder on the path that does not exist. Spaces around a name are removed. A name cannot be empty. |
+| `folder_name` | Yes | Name of the folder for the task, or a path with `/` between folder names (for example `ABC-Alpha-001/001-a SingleCellRNASeqLevel1`). The path starts at the parent. The command creates each folder on the path that does not exist. Spaces around a name are removed. A name cannot be empty. |
 | `schema_uri` | Yes | Registered JSON schema ID, in the form `<organization>-<name>-<version>` or `<organization>-<name>`. Without a version, Synapse uses the latest version. |
 | `record_or_file` | Yes | `record` for a RecordSet task, `file` for a file task. |
 | `upsert_keys` | For `record` rows | Columns that identify one record. Separate names with `;`. Leave blank for `file` rows. |
@@ -52,9 +52,9 @@ landscapeId-scRNAseq-level1,NAMhub-SingleCellRNASeqLevel1-4.0.0,file,
 Example with folder paths and task names:
 
 ```csv
-folder_name,schema_uri,record_or_file,upsert_keys,curation_task_name,landscape_id
-ABC-Alpha-001/001-a SingleCellRNASeqLevel1,NAMhub-SingleCellRNASeqLevel1,file,,ABC-Alpha-001-a: SingleCellRNASeqLevel1,ABC-Alpha-001-a
-ABC-Alpha-001/records/biospecimen_records,NAMhub-Biospecimen,record,StudyId;BiospecimenId,ABC-Alpha-001: Biospecimen,
+folder_name,schema_uri,record_or_file,upsert_keys,task_name,curation_task_name,landscape_id
+ABC-Alpha-001/001-a SingleCellRNASeqLevel1,NAMhub-SingleCellRNASeqLevel1,file,,,ABC-Alpha-001-a: SingleCellRNASeqLevel1,ABC-Alpha-001-a
+records,NAMhub-Biospecimen,record,StudyId;BiospecimenId,ABC_Biospecimen,ABC: Biospecimen,
 ```
 
 Two rows can use the same schema if their final task names are different.
@@ -84,7 +84,9 @@ A new task gets the authorization mode `SOURCE_BENEFACTOR`.
 
 - The command checks the full CSV and every schema before it creates
   anything. If a check fails, it stops and creates nothing. The CSV must not
-  repeat a folder path or a final task name.
+  repeat a final task name. Two `file` rows cannot use the same folder. Two
+  `record` rows can use the same folder if their RecordSet names are
+  different.
 - You can run the command again. If a CurationTask with the same name is
   already in the project, the command updates it in place. It keeps the
   instructions and the authorization mode of the existing task. A change of
