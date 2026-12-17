@@ -50,6 +50,9 @@ The page has four parts:
    With `--landscape`, a note gives the number of Landscape rows that have no
    folder yet and why: folders are made only for the data that is coming
    next (see [plan-curation-tasks](plan-curation-tasks.md)).
+   If the DCC added rows to the Landscape, a table "Landscape rows added by
+   the DCC" lists them: the row, dataset, folder, what it holds and why it
+   was added. See [Rows added by the DCC](#rows-added-by-the-dcc).
 3. **Metadata.** One row per record type, in the fill order: its folder,
    RecordSet, primary key (the upsert keys), curation task and the number of
    records already in the RecordSet.
@@ -58,6 +61,22 @@ The page has four parts:
 
 Folders, RecordSets and tasks that exist are linked. Those that are not
 created yet are shown as plain names, and the page says so.
+
+## Rows added by the DCC
+
+When the DCC adds a row to a TDC's Landscape, for example for data it has
+already curated from GEO, it ends the row's `Comments` with a note that
+starts `Added by the NAMHub DCC` and says when and why:
+
+```
+Raw paired-end RNA-seq reads (FASTQ, linked from ENA) for GSE195688. Added by
+the NAMHub DCC on 2026-12-17: these raw reads were already curated from GEO
+and ENA by the DCC, but the Landscape listed only the processed files of
+GSE195688, so they had no folder.
+```
+
+With `--landscape`, the page lists every row with this note. The text before
+the note is shown as what the row holds, and the note as why it was added.
 
 ## Pre-fill sources
 

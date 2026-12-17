@@ -36,6 +36,9 @@ SYNAPSE_URL = "https://www.synapse.org/Synapse:{}"
 PROFILE_URL = "https://www.synapse.org/Profile:{}"
 TEAM_URL = "https://www.synapse.org/Team:{}"
 PREFILL_COLUMNS = ("metadata", "sources")
+# Start of the note that the DCC puts in the Comments of a Landscape row it adds,
+# for example "Added by the NAMHub DCC on 2026-12-17: <why>".
+DCC_ROW_MARKER = "Added by the NAMHub DCC"
 
 
 def cell(value):
@@ -227,6 +230,35 @@ def prefill_section(rows, records, counts, state, prefill):
     return lines + [f"| {cell(name)} | {count} | {cell(sources)} |" for name, count, sources in entries]
 
 
+def dcc_rows_section(rows, landscape):
+    """The Landscape rows the DCC added, as Markdown lines (empty if there are none).
+
+    A row counts as added by the DCC when its Comments contain ``DCC_ROW_MARKER``.
+    The text before the marker says what the row holds; the note from the
+    marker on says when and why it was added.
+    """
+    folders = {r["landscape_id"]: r["folder_name"] for r in rows if r.get("landscape_id")}
+    added = [r for r in landscape.values() if DCC_ROW_MARKER in r.get("Comments", "")]
+    if not added:
+        return []
+    lines = [
+        "### Landscape rows added by the DCC",
+        "",
+        "The DCC added these rows to the Landscape, so that data it had already curated has a folder.",
+        "",
+        "| Landscape row | Dataset | Folder | What it holds | Why it was added |",
+        "|---|---|---|---|---|",
+    ]
+    for row in sorted(added, key=lambda r: r["LandscapeId"]):
+        holds, _, why = row["Comments"].partition(DCC_ROW_MARKER)
+        lines.append(
+            f"| {cell(row['LandscapeId'])} | {cell(row.get('DatasetName', ''))} "
+            f"| {cell(folders.get(row['LandscapeId'], 'No folder yet'))} | {cell(holds)} "
+            f"| {cell(DCC_ROW_MARKER + why)} |"
+        )
+    return lines
+
+
 def deferred_note(rows, landscape):
     """A note on the Landscape rows that have no folder yet, or None."""
     planned = {r.get("landscape_id") for r in rows}
@@ -285,6 +317,9 @@ def build_markdown(rows, state, landscape=None, prefill=None, today=None):
     note = deferred_note(rows, landscape)
     if note:
         lines += ["", note]
+    added = dcc_rows_section(rows, landscape)
+    if added:
+        lines += [""] + added
     lines += ["", "## Metadata", ""]
     table, counts = metadata_table(records, state)
     lines += table
