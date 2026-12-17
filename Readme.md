@@ -37,6 +37,7 @@ can generate a personal access token from your Synapse account settings page
 | --- | --- |
 | [`create-curation-tasks`](https://sagebio-ada.github.io/namhub-dcc/commands/create-curation-tasks.html) | Create folders and curation tasks (record or file) in a project from a CSV. |
 | [`plan-curation-tasks`](https://sagebio-ada.github.io/namhub-dcc/commands/plan-curation-tasks.html) | Write a CSV for `create-curation-tasks` from a Landscape RecordSet. |
+| [`write-project-wiki`](https://sagebio-ada.github.io/namhub-dcc/commands/write-project-wiki.html) | Write a guide to the project's folders and curation tasks to its wiki. |
 | [`create-folders-from-recordset`](https://sagebio-ada.github.io/namhub-dcc/commands/create-folders-from-recordset.html) | Create one Synapse Folder per row of a Synapse RecordSet. |
 | [`create-landscape-task`](https://sagebio-ada.github.io/namhub-dcc/commands/create-landscape-task.html) | Create a NAMHub Landscape Task (RecordSet + CurationTask + Grid) in a project folder. |
 
@@ -64,6 +65,17 @@ namhub-dcc plan-curation-tasks \
 
 Writes a CSV for `create-curation-tasks`. It creates nothing in Synapse. See
 [From Landscape to curation tasks](https://sagebio-ada.github.io/namhub-dcc/examples/landscape-to-curation.html).
+
+### `write-project-wiki`
+
+```bash
+namhub-dcc write-project-wiki \
+    --project-id syn23456789 \
+    --csv plan.csv \
+    --landscape syn12345678
+```
+
+Add `--dry-run` to see the page without changing the wiki.
 
 ### `create-folders-from-recordset`
 

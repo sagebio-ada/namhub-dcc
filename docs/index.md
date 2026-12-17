@@ -38,6 +38,8 @@ for a command's options.
   folders and curation tasks (record or file) in a project from a CSV.
 - [`plan-curation-tasks`](commands/plan-curation-tasks.md) — write a CSV for
   `create-curation-tasks` from a Landscape RecordSet.
+- [`write-project-wiki`](commands/write-project-wiki.md) — write a guide to
+  the project's folders and curation tasks to its wiki.
 - [`create-folders-from-recordset`](commands/create-folders-from-recordset.md) —
   create one Synapse Folder per row of a Synapse RecordSet.
 - [`create-landscape-task`](commands/create-landscape-task.md) — create a
