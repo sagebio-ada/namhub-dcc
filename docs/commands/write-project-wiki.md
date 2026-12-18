@@ -39,10 +39,9 @@ says which wiki page it would create or update. It changes nothing.
 The page has these parts:
 
 1. **How to contribute.** Upload files to the folders; enter metadata in the
-   curation tasks, with the Synapse Team they are assigned to; complete the
-   required fields and the optional fields the TDC has information for. The
-   page gives no order to fill the records in, because that order is not
-   settled yet.
+   curation tasks, with the Synapse Team they are assigned to; fill the
+   records in the fill order (see below); complete the required fields and
+   the optional fields the TDC has information for.
 2. **Datasets and folders.** One row per Landscape row with a folder: the
    `LandscapeId`, dataset name, `UploadByDate`, folder, schema and curation
    task. A placeholder folder shows its schema as "(schema to come)". A file
@@ -60,9 +59,10 @@ The page has these parts:
    `Title`, source (`Repository` and `AlternateName`, for example "GEO
    GSE195688"), number of files, and the folders that hold them, with the
    number of files in each. These are read from Synapse on each run.
-4. **Metadata.** One row per record type: its folder,
-   RecordSet, primary key (the upsert keys), curation task and the number of
-   records already in the RecordSet.
+4. **Metadata.** One row per record type, in the fill order: when to fill
+   it (1 to 4, "Any time" or "After Individual"), its folder, RecordSet,
+   primary key (the upsert keys), curation task and the number of records
+   already in the RecordSet.
 5. **How the metadata was pre-filled.** The sources of the records and file
    metadata that were filled in before the project was shared.
 

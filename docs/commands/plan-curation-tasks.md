@@ -152,11 +152,27 @@ TDC can be in one parent. The
 `instructions` are plain text, because the Synapse UI shows them without
 Markdown. The instructions of a file row tell the curator which Landscape row
 the files belong to, and to complete the required fields and any optional
-fields they have information for. The instructions of a record row ask for
-the same. Those of the Diagnosis and Treatment rows also say that each record
-refers to an individual by `IndividualId`. No instructions give an order to
-fill the records in, because that order is not settled yet. The
-`landscape_id` of a file row is the `LandscapeId`.
+fields they have information for. The instructions of a record row first say
+when to fill its records, from `RECORD_FILL_NOTES`, then ask for the same
+fields. See [Record fill order](#record-fill-order). The `landscape_id` of a
+file row is the `LandscapeId`.
+
+### Record fill order
+
+A record refers to other records by their IDs, and can only refer to one that
+is already there. So the records are filled in this order:
+
+| Order | Record type | Why |
+|---|---|---|
+| 1 | Individual | Refers to no other record; models, biospecimens, diagnoses and treatments refer to it by `IndividualId` |
+| 2 | Model | Refers to its individual by `IndividualId` |
+| 3 | Biospecimen | Refers to its individual by `IndividualId`, and to its model by `ModelId` if one was used |
+| 4 | Exposure | Refers to its biospecimen by `BiospecimenId` |
+| Any time | NAMs | Refers to no other record |
+| After Individual | Diagnosis, Treatment | Refer to an individual by `IndividualId` |
+
+The order follows the required ID fields of the NAMhub record schemas. A NAM
+is not linked to a biospecimen: neither schema has a field for it.
 
 The `assignee_id` of every file and record row is the Synapse Team of the
 TDC, from `TDC_TEAMS` in `curation_plan.py`:

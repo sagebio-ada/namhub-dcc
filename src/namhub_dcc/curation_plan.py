@@ -57,12 +57,50 @@ CSV_COLUMNS = [
 FIELD_INSTRUCTIONS = (
     "Please complete all required fields, and the optional fields you have information for."
 )
-# The core record types, in the order they are listed. The instructions give
-# no order to fill them in, because that order is not settled yet.
-RECORD_FILL_ORDER = ["NAMs", "Model", "Individual", "Biospecimen", "Exposure"]
-RECORD_INSTRUCTIONS = FIELD_INSTRUCTIONS
-# Diagnosis and treatment records each refer to an individual.
-INDIVIDUAL_RECORD_INSTRUCTIONS = f"Each record refers to an individual by IndividualId. {FIELD_INSTRUCTIONS}"
+# Records refer to other records by their IDs, and a record can only refer to
+# one that is already there. A model refers to its individual (IndividualId);
+# a biospecimen to its individual and, if one was used, its model (ModelId);
+# an exposure to its biospecimen (BiospecimenId). So these are filled in this
+# order. NAM records refer to no other record, and can be filled at any time.
+# Diagnosis and treatment records refer only to an individual.
+RECORD_FILL_ORDER = ["Individual", "Model", "Biospecimen", "Exposure"]
+# When to fill each record type, for the task instructions and the wiki page.
+RECORD_FILL_NOTES = {
+    "Individual": (
+        "Fill these records first: models, biospecimens, diagnoses and treatments refer to "
+        "an individual by IndividualId."
+    ),
+    "Model": "Fill these after the Individual records: each model refers to its individual by IndividualId.",
+    "Biospecimen": (
+        "Fill these after the Individual and Model records: each biospecimen refers to its "
+        "individual by IndividualId, and to its model by ModelId if one was used."
+    ),
+    "Exposure": (
+        "Fill these after the Biospecimen records: each exposure refers to its biospecimen "
+        "by BiospecimenId."
+    ),
+    "NAMs": "NAM records refer to no other records, so they can be filled at any time.",
+    "Diagnosis": (
+        "Fill these after the Individual records: each one refers to an individual by IndividualId."
+    ),
+    "Treatment": (
+        "Fill these after the Individual records: each one refers to an individual by IndividualId."
+    ),
+}
+# The Order column of the wiki page's metadata table.
+RECORD_FILL_STEP = {
+    **{name: str(i) for i, name in enumerate(RECORD_FILL_ORDER, start=1)},
+    "NAMs": "Any time",
+    "Diagnosis": "After Individual",
+    "Treatment": "After Individual",
+}
+
+
+def record_instructions(record_type):
+    """The instructions of a record task: when to fill its records, then the fields."""
+    return f"{RECORD_FILL_NOTES[record_type]} {FIELD_INSTRUCTIONS}"
+
+
 # Synapse Team of each TDC, from the Complement-ARIE NAMs tracking sheet.
 # Its tasks are assigned to it.
 TDC_TEAMS = {
@@ -390,7 +428,7 @@ def plan_rows(landscape, schemas, datasets=None, today=None, window_days=UPLOAD_
             "upsert_keys": ";".join(upsert_keys),
             "task_name": f"{tdc}_{schema}",
             "curation_task_name": f"{tdc}: {schema}",
-            "instructions": RECORD_INSTRUCTIONS if record_type in RECORD_FILL_ORDER else INDIVIDUAL_RECORD_INSTRUCTIONS,
+            "instructions": record_instructions(record_type),
             "landscape_id": "",
             "description": record_set_description(tdc, schema),
             "assignee_id": assignee,

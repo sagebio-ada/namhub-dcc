@@ -141,8 +141,10 @@ namhub-dcc write-project-wiki \
 
 Check `guide.md`, then run the command again without `--dry-run`. The page,
 "Data and metadata guide", is a subpage of the project wiki. It has a table
-of the datasets and their folders, a table of the record types with their
-RecordSets, primary keys and tasks, and how the metadata was pre-filled. See
+of the datasets and their folders, a table of the record types in the order
+to fill them (Individual, Model, Biospecimen, Exposure; NAMs at any time;
+Diagnosis and Treatment after Individual) with their RecordSets, primary keys
+and tasks, and how the metadata was pre-filled. See
 [write-project-wiki](../commands/write-project-wiki.md).
 
 ## Run the commands again

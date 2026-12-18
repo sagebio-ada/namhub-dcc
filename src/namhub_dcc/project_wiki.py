@@ -5,7 +5,7 @@ it can be written, or shown with a dry run, before the folders exist. What
 already exists in Synapse is linked: folders, RecordSets and curation tasks.
 The page has:
 
-* how to contribute;
+* how to contribute, with the order to fill the records in and why;
 * a table of the datasets and their storage folders, one row per Landscape row;
 * if the project has Dataset entities at its top level, what they are and
   which folders their files are in;
@@ -29,7 +29,14 @@ from namhub_dcc.commands.create_curation_tasks import (
     existing_tasks,
     read_rows,
 )
-from namhub_dcc.curation_plan import RECORD_FILL_ORDER, read_landscape, upload_date
+from namhub_dcc.curation_plan import (
+    RECORD_FILL_ORDER,
+    RECORD_FILL_STEP,
+    RECORD_SCHEMAS,
+    TDC_DIAGNOSIS_SCHEMA,
+    read_landscape,
+    upload_date,
+)
 
 log = logging.getLogger(__name__)
 
@@ -216,18 +223,28 @@ def dataset_table(rows, state, landscape):
     return lines
 
 
+# Disease-specific diagnosis schemas, such as IBDDiagnosis, are filled like Diagnosis.
+BASE_RECORD_TYPE = {schema: "Diagnosis" for schema in TDC_DIAGNOSIS_SCHEMA.values()}
+
+
+def base_record_type(record_type):
+    """The record type in RECORD_SCHEMAS that a record schema is filled like."""
+    return BASE_RECORD_TYPE.get(record_type, record_type)
+
+
 def record_rows(rows):
-    """The record rows, in the order of RECORD_FILL_ORDER, then the others."""
+    """The record rows: RECORD_FILL_ORDER, then the others in the order of RECORD_SCHEMAS."""
     records = [r for r in rows if r["record_or_file"] == "record"]
-    order = {name: i for i, name in enumerate(RECORD_FILL_ORDER)}
-    return sorted(records, key=lambda r: order.get(r["schema_uri"].split("-")[1], len(order)))
+    names = RECORD_FILL_ORDER + [name for name in RECORD_SCHEMAS if name not in RECORD_FILL_ORDER]
+    order = {name: i for i, name in enumerate(names)}
+    return sorted(records, key=lambda r: order.get(base_record_type(r["schema_uri"].split("-")[1]), len(order)))
 
 
 def metadata_table(records, state):
     """The metadata table as Markdown lines, and the record count of each record type."""
     lines = [
-        "| Record type | Folder | RecordSet | Primary key | Curation task | Records |",
-        "|---|---|---|---|---|---|",
+        "| Order | Record type | Folder | RecordSet | Primary key | Curation task | Records |",
+        "|---|---|---|---|---|---|---|",
     ]
     counts = {}
     for row in records:
@@ -240,6 +257,7 @@ def metadata_table(records, state):
         count = state.record_count(record_set_id) if record_set_id else None
         counts[record_type] = count
         lines.append(
+            f"| {RECORD_FILL_STEP.get(base_record_type(record_type), '')} "
             f"| {cell(record_type)} | {link(row['folder_name'], folder_id)} "
             f"| {link(row['record_set_name'], record_set_id)} | {cell(', '.join(row['upsert_keys']))} "
             f"| {cell(row['full_task_name']) if task else cell(row['full_task_name']) + ' (to be created)'} "
@@ -367,7 +385,13 @@ def build_markdown(rows, state, landscape=None, prefill=None, today=None):
         "1. Upload the files of each Landscape row to its folder, listed under Datasets and folders.",
         "2. Enter the metadata in the curation tasks"
         + (f", which are assigned to {teams}." if teams else "."),
-        "3. Complete every required field, and the optional fields you have information for.",
+        "3. Fill the records in this order: " + ", ".join(RECORD_FILL_ORDER) + ". A record refers to "
+        "others by their IDs, and can only refer to one that is already there: a model refers to "
+        "its individual, a biospecimen to its individual and, if one was used, its model, and an "
+        "exposure to its biospecimen. NAM records refer to no other records, so they can be "
+        "filled at any time. Diagnosis and treatment records refer to an individual, so fill them "
+        "after the Individual records. The Order column under Metadata shows this.",
+        "4. Complete every required field, and the optional fields you have information for.",
     ]
     lines += ["", "## Datasets and folders", ""]
     lines += dataset_table(rows, state, landscape)
