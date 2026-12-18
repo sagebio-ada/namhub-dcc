@@ -13,6 +13,7 @@ The Metadata guide has:
 
 The Data guide has:
 
+* the file curation tasks that exist, if any;
 * if the project has Dataset entities at its top level, what they are and
   which folders their files are in;
 * a table of the datasets and their storage folders, one row per Landscape row;
@@ -242,6 +243,29 @@ def dataset_table(rows, state, landscape):
     return lines
 
 
+def file_tasks_section(rows, state):
+    """The file curation tasks that exist, as Markdown lines, or [] if there are none."""
+    found = [r for r in rows if r["record_or_file"] == "file" and state.tasks.get(r["full_task_name"])]
+    if not found:
+        return []
+    lines = [
+        "## File curation tasks",
+        "",
+        ("These folders already hold files, and each has a curation task for the metadata of its "
+         "files. Open a task from the Tasks and Actions tab of this project, check the metadata "
+         "that is there, and complete the rest. A folder gets its task once it has files."),
+        "",
+        "| Curation task | Folder | Landscape row | Schema |",
+        "|---|---|---|---|",
+    ]
+    for row in found:
+        lines.append(
+            f"| {cell(row['full_task_name'])} | {link(row['folder_name'], state.folder(row['folder_path']))} "
+            f"| {cell(row['landscape_id'])} | {cell(row['schema_uri'].split('-')[1])} |"
+        )
+    return lines
+
+
 # Disease-specific diagnosis schemas, such as IBDDiagnosis, are filled like Diagnosis.
 BASE_RECORD_TYPE = {schema: "Diagnosis" for schema in TDC_DIAGNOSIS_SCHEMA.values()}
 
@@ -442,6 +466,9 @@ def build_data_page(rows, state, landscape=None, today=None, metadata_page_id=No
          f"where each dataset's files go. The {metadata_guide} shows where their metadata is entered. It was last updated on "
          f"{today.isoformat()}."),
     ]
+    file_tasks = file_tasks_section(rows, state)
+    if file_tasks:
+        lines += [""] + file_tasks
     datasets = datasets_section(state.datasets())
     if datasets:
         lines += [""] + datasets
