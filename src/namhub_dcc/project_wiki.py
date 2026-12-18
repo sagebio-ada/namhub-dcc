@@ -7,6 +7,8 @@ The page has:
 
 * how to contribute;
 * a table of the datasets and their storage folders, one row per Landscape row;
+* if the project has Dataset entities at its top level, what they are and
+  which folders their files are in;
 * a table of the metadata: each record type, its RecordSet, primary key and
   curation task;
 * how the metadata was pre-filled, from an optional CSV of sources.
@@ -66,6 +68,7 @@ class ProjectState:
 
     def __init__(self, syn, project_id, parent_id):
         self.syn = syn
+        self.project_id = project_id
         self.parent_id = parent_id
         self.tasks = existing_tasks(syn, project_id)
         self.found = {}
@@ -94,6 +97,52 @@ class ProjectState:
         except Exception as error:  # noqa: BLE001 - a count is optional on the page
             log.warning("could not read RecordSet %s: %s", record_set_id, error)
             return None
+
+    def datasets(self):
+        """The Dataset entities at the top level of the project, with the folders of their files.
+
+        Each is a dict with ``id``, ``name``, ``title``, ``source``, ``files``
+        and ``folders`` (``(folder name, file count)``, most files first).
+        """
+        found, token = [], None
+        while True:
+            body = {"parentId": self.project_id, "includeTypes": ["dataset"]}
+            if token:
+                body["nextPageToken"] = token
+            page = self.syn.restPOST("/entity/children", json.dumps(body))
+            found += page["page"]
+            token = page.get("nextPageToken")
+            if not token:
+                break
+        datasets = []
+        for header in sorted(found, key=lambda h: h["name"]):
+            dataset_id = header["id"]
+            annotations = self.syn.restGET(f"/entity/{dataset_id}/annotations2")["annotations"]
+
+            def first(key, annotations=annotations):
+                values = annotations.get(key, {}).get("value") or [""]
+                return str(values[0])
+
+            folders = []
+            try:
+                result = self.syn.tableQuery(
+                    f"select parentId, count(*) from {dataset_id} group by parentId", resultsAs="rowset"
+                )
+                for row in result:
+                    parent, count = row["values"]
+                    folders.append((self.syn.restGET(f"/entity/{parent}")["name"], int(count)))
+            except Exception as error:  # noqa: BLE001 - the folders are optional on the page
+                log.warning("could not read the files of Dataset %s: %s", dataset_id, error)
+            folders.sort(key=lambda f: (-f[1], f[0]))
+            datasets.append({
+                "id": dataset_id,
+                "name": header["name"],
+                "title": first("Title"),
+                "source": " ".join(v for v in (first("Repository"), first("AlternateName")) if v),
+                "files": sum(count for _, count in folders),
+                "folders": folders,
+            })
+        return datasets
 
     def principal(self, principal_id):
         """A Markdown link to a team or user."""
@@ -259,6 +308,30 @@ def dcc_rows_section(rows, landscape):
     return lines
 
 
+def datasets_section(datasets):
+    """The section about the project's Dataset entities, as Markdown lines, or [] if it has none."""
+    if not datasets:
+        return []
+    lines = [
+        "## Datasets already in this project",
+        "",
+        ("A Dataset is a curated collection of files, shown as one table with its own description "
+         "and metadata, here for a dataset that is already published. It holds no copies: it lists "
+         "files that live in the folders above, so the files and their metadata are the same in both "
+         "places. When files are added or replaced, the DCC updates the Dataset and saves a new version."),
+        "",
+        "| Dataset | Title | Source | Files | Where its files are |",
+        "|---|---|---|---|---|",
+    ]
+    for dataset in datasets:
+        where = ", ".join(f"{name} ({count})" for name, count in dataset["folders"])
+        lines.append(
+            f"| {link(dataset['name'], dataset['id'])} | {cell(dataset['title'])} | {cell(dataset['source'])} "
+            f"| {dataset['files']} | {cell(where)} |"
+        )
+    return lines
+
+
 def deferred_note(rows, landscape):
     """A note on the Landscape rows that have no folder yet, or None."""
     planned = {r.get("landscape_id") for r in rows}
@@ -312,6 +385,9 @@ def build_markdown(rows, state, landscape=None, prefill=None, today=None):
     added = dcc_rows_section(rows, landscape)
     if added:
         lines += [""] + added
+    datasets = datasets_section(state.datasets())
+    if datasets:
+        lines += [""] + datasets
     lines += ["", "## Metadata", ""]
     table, counts = metadata_table(records, state)
     lines += table
