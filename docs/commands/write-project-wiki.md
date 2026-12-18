@@ -43,7 +43,8 @@ it was last updated.
 ### Metadata guide
 
 1. **How to contribute.** Upload files to the folders; enter metadata in the
-   curation tasks, with the Synapse Team they are assigned to; fill the
+   curation tasks, with the Synapse Team they are assigned to and a link to
+   the project's Tasks and Actions tab (`/metadata/`); fill the
    records in the fill order (see below); complete the required fields and
    the optional fields the TDC has information for.
 2. **Metadata.** One row per record type, in the fill order: when to fill
@@ -57,7 +58,7 @@ it was last updated.
 
 1. **File curation tasks.** Only if some folders already have a file task:
    one row per task, with its folder, Landscape row and schema, and how to
-   open it from the Tasks and Actions tab.
+   open it from the Tasks and Actions tab, linked.
 2. **Datasets already in this project.** Only if the project has Dataset
    entities at its top level, such as the GEO datasets the DCC curated. It
    says what a Dataset is: a curated collection that lists files living in

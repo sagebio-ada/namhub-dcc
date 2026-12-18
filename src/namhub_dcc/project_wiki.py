@@ -55,6 +55,8 @@ DATA_TITLE = "Data guide"
 OLD_TITLE = "Data and metadata guide"
 SYNAPSE_URL = "https://www.synapse.org/Synapse:{}"
 WIKI_URL = "https://www.synapse.org/Synapse:{}/wiki/{}"
+# The project's "Tasks and Actions" tab, where its curation tasks are opened.
+TASKS_URL = "https://www.synapse.org/Synapse:{}/metadata/"
 PROFILE_URL = "https://www.synapse.org/Profile:{}"
 TEAM_URL = "https://www.synapse.org/Team:{}"
 PREFILL_COLUMNS = ("metadata", "sources")
@@ -252,8 +254,9 @@ def file_tasks_section(rows, state):
         "## File curation tasks",
         "",
         ("These folders already hold files, and each has a curation task for the metadata of its "
-         "files. Open a task from the Tasks and Actions tab of this project, check the metadata "
-         "that is there, and complete the rest. A folder gets its task once it has files."),
+         f"files. Open a task from the [Tasks and Actions tab]({TASKS_URL.format(state.project_id)}) "
+         "of this project, check the metadata that is there, and complete the rest. A folder gets "
+         "its task once it has files."),
         "",
         "| Curation task | Folder | Landscape row | Schema |",
         "|---|---|---|---|",
@@ -432,7 +435,8 @@ def build_metadata_page(rows, state, prefill=None, today=None, data_page_id=None
         "",
         f"1. Upload the files of each Landscape row to its folder, listed in the {data_guide}.",
         "2. Enter the metadata in the curation tasks"
-        + (f", which are assigned to {teams}." if teams else "."),
+        + (f", which are assigned to {teams}." if teams else ".")
+        + f" Open them from the [Tasks and Actions tab]({TASKS_URL.format(state.project_id)}) of this project.",
         "3. Fill the records in this order: " + ", ".join(RECORD_FILL_ORDER) + ". A record refers to "
         "others by their IDs, and can only refer to one that is already there: a model refers to "
         "its individual, a biospecimen to its individual and, if one was used, its model, and an "
