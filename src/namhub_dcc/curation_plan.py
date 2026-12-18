@@ -60,10 +60,11 @@ FIELD_INSTRUCTIONS = (
 # Records refer to other records by their IDs, and a record can only refer to
 # one that is already there. A model refers to its individual (IndividualId);
 # a biospecimen to its individual and, if one was used, its model (ModelId);
-# an exposure to its biospecimen (BiospecimenId). So these are filled in this
-# order. NAM records refer to no other record, and can be filled at any time.
-# Diagnosis and treatment records refer only to an individual.
-RECORD_FILL_ORDER = ["Individual", "Model", "Biospecimen", "Exposure"]
+# an exposure to its biospecimen (BiospecimenId). A NAM is the approach applied
+# to biospecimens derived from the individuals and models, so the NAMs are
+# filled after those and before the biospecimens, though no ID field links
+# them. Diagnosis and treatment records refer only to an individual.
+RECORD_FILL_ORDER = ["Individual", "Model", "NAMs", "Biospecimen", "Exposure"]
 # When to fill each record type, for the task instructions and the wiki page.
 RECORD_FILL_NOTES = {
     "Individual": (
@@ -72,14 +73,17 @@ RECORD_FILL_NOTES = {
     ),
     "Model": "Fill these after the Individual records: each model refers to its individual by IndividualId.",
     "Biospecimen": (
-        "Fill these after the Individual and Model records: each biospecimen refers to its "
-        "individual by IndividualId, and to its model by ModelId if one was used."
+        "Fill these after the Individual, Model and NAM records: each biospecimen refers to "
+        "its individual by IndividualId, and to its model by ModelId if one was used."
     ),
     "Exposure": (
         "Fill these after the Biospecimen records: each exposure refers to its biospecimen "
         "by BiospecimenId."
     ),
-    "NAMs": "NAM records refer to no other records, so they can be filled at any time.",
+    "NAMs": (
+        "Fill these after the Individual and Model records, and before the Biospecimen records: "
+        "a NAM is the approach applied to the biospecimens derived from those individuals and models."
+    ),
     "Diagnosis": (
         "Fill these after the Individual records: each one refers to an individual by IndividualId."
     ),
@@ -90,7 +94,6 @@ RECORD_FILL_NOTES = {
 # The Order column of the wiki page's metadata table.
 RECORD_FILL_STEP = {
     **{name: str(i) for i, name in enumerate(RECORD_FILL_ORDER, start=1)},
-    "NAMs": "Any time",
     "Diagnosis": "After Individual",
     "Treatment": "After Individual",
 }

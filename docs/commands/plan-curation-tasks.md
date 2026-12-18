@@ -166,13 +166,14 @@ is already there. So the records are filled in this order:
 |---|---|---|
 | 1 | Individual | Refers to no other record; models, biospecimens, diagnoses and treatments refer to it by `IndividualId` |
 | 2 | Model | Refers to its individual by `IndividualId` |
-| 3 | Biospecimen | Refers to its individual by `IndividualId`, and to its model by `ModelId` if one was used |
-| 4 | Exposure | Refers to its biospecimen by `BiospecimenId` |
-| Any time | NAMs | Refers to no other record |
+| 3 | NAMs | The approach applied to the biospecimens derived from the individuals and models |
+| 4 | Biospecimen | Refers to its individual by `IndividualId`, and to its model by `ModelId` if one was used |
+| 5 | Exposure | Refers to its biospecimen by `BiospecimenId` |
 | After Individual | Diagnosis, Treatment | Refer to an individual by `IndividualId` |
 
-The order follows the required ID fields of the NAMhub record schemas. A NAM
-is not linked to a biospecimen: neither schema has a field for it.
+The order follows the required ID fields of the NAMhub record schemas, except
+for NAMs. No ID field links a NAM to a biospecimen; the NAMs come before the
+biospecimens because a NAM is the approach applied to them.
 
 The `assignee_id` of every file and record row is the Synapse Team of the
 TDC, from `TDC_TEAMS` in `curation_plan.py`:

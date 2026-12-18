@@ -388,8 +388,9 @@ def build_markdown(rows, state, landscape=None, prefill=None, today=None):
         "3. Fill the records in this order: " + ", ".join(RECORD_FILL_ORDER) + ". A record refers to "
         "others by their IDs, and can only refer to one that is already there: a model refers to "
         "its individual, a biospecimen to its individual and, if one was used, its model, and an "
-        "exposure to its biospecimen. NAM records refer to no other records, so they can be "
-        "filled at any time. Diagnosis and treatment records refer to an individual, so fill them "
+        "exposure to its biospecimen. A NAM is the approach applied to the biospecimens derived "
+        "from the individuals and models, so the NAMs come after those and before the "
+        "biospecimens. Diagnosis and treatment records refer to an individual, so fill them "
         "after the Individual records. The Order column under Metadata shows this.",
         "4. Complete every required field, and the optional fields you have information for.",
     ]

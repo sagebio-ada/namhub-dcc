@@ -60,7 +60,7 @@ The page has these parts:
    GSE195688"), number of files, and the folders that hold them, with the
    number of files in each. These are read from Synapse on each run.
 4. **Metadata.** One row per record type, in the fill order: when to fill
-   it (1 to 4, "Any time" or "After Individual"), its folder, RecordSet,
+   it (1 to 5, or "After Individual"), its folder, RecordSet,
    primary key (the upsert keys), curation task and the number of records
    already in the RecordSet.
 5. **How the metadata was pre-filled.** The sources of the records and file
