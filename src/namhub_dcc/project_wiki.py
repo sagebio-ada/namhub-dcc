@@ -5,7 +5,7 @@ it can be written, or shown with a dry run, before the folders exist. What
 already exists in Synapse is linked: folders, RecordSets and curation tasks.
 The page has:
 
-* how to contribute, with the order to fill the records in;
+* how to contribute;
 * a table of the datasets and their storage folders, one row per Landscape row;
 * a table of the metadata: each record type, its RecordSet, primary key and
   curation task;
@@ -168,7 +168,7 @@ def dataset_table(rows, state, landscape):
 
 
 def record_rows(rows):
-    """The record rows, in the fill order."""
+    """The record rows, in the order of RECORD_FILL_ORDER, then the others."""
     records = [r for r in rows if r["record_or_file"] == "record"]
     order = {name: i for i, name in enumerate(RECORD_FILL_ORDER)}
     return sorted(records, key=lambda r: order.get(r["schema_uri"].split("-")[1], len(order)))
@@ -177,11 +177,11 @@ def record_rows(rows):
 def metadata_table(records, state):
     """The metadata table as Markdown lines, and the record count of each record type."""
     lines = [
-        "| Order | Record type | Folder | RecordSet | Primary key | Curation task | Records |",
-        "|---|---|---|---|---|---|---|",
+        "| Record type | Folder | RecordSet | Primary key | Curation task | Records |",
+        "|---|---|---|---|---|---|",
     ]
     counts = {}
-    for number, row in enumerate(records, start=1):
+    for row in records:
         record_type = row["schema_uri"].split("-")[1]
         folder_id = state.folder(row["folder_path"])
         task = state.tasks.get(row["full_task_name"])
@@ -191,7 +191,7 @@ def metadata_table(records, state):
         count = state.record_count(record_set_id) if record_set_id else None
         counts[record_type] = count
         lines.append(
-            f"| {number} | {cell(record_type)} | {link(row['folder_name'], folder_id)} "
+            f"| {cell(record_type)} | {link(row['folder_name'], folder_id)} "
             f"| {link(row['record_set_name'], record_set_id)} | {cell(', '.join(row['upsert_keys']))} "
             f"| {cell(row['full_task_name']) if task else cell(row['full_task_name']) + ' (to be created)'} "
             f"| {'' if count is None else count} |"
@@ -283,7 +283,6 @@ def build_markdown(rows, state, landscape=None, prefill=None, today=None):
     assignee_ids = {r.get("assignee_id") or (state.tasks.get(r["full_task_name"]) or {}).get("assigneePrincipalId")
                     for r in rows if r.get("full_task_name")}
     teams = ", ".join(state.principal(t) for t in sorted(a for a in assignee_ids if a and a != "0"))
-    fill_order = ", ".join(r["schema_uri"].split("-")[1] for r in records)
     has_placeholders = any(r["record_or_file"] == "folder" and r.get("landscape_id") for r in rows)
 
     lines = [
@@ -295,15 +294,8 @@ def build_markdown(rows, state, landscape=None, prefill=None, today=None):
         "1. Upload the files of each Landscape row to its folder, listed under Datasets and folders.",
         "2. Enter the metadata in the curation tasks"
         + (f", which are assigned to {teams}." if teams else "."),
+        "3. Complete every required field, and the optional fields you have information for.",
     ]
-    if fill_order:
-        lines.append(
-            f"3. Fill the records in this order: {fill_order}. Later records refer to "
-            "earlier ones by their IDs."
-        )
-    lines.append(
-        f"{4 if fill_order else 3}. Complete every required field, and the optional fields you have information for."
-    )
     lines += ["", "## Datasets and folders", ""]
     lines += dataset_table(rows, state, landscape)
     lines.append("")

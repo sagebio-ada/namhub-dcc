@@ -39,10 +39,10 @@ says which wiki page it would create or update. It changes nothing.
 The page has four parts:
 
 1. **How to contribute.** Upload files to the folders; enter metadata in the
-   curation tasks, with the Synapse Team they are assigned to; fill the
-   records in this order: NAMs, Model, Individual, Biospecimen, Exposure,
-   because later records refer to earlier ones by ID; complete the required
-   fields and the optional fields the TDC has information for.
+   curation tasks, with the Synapse Team they are assigned to; complete the
+   required fields and the optional fields the TDC has information for. The
+   page gives no order to fill the records in, because that order is not
+   settled yet.
 2. **Datasets and folders.** One row per Landscape row with a folder: the
    `LandscapeId`, dataset name, `UploadByDate`, folder, schema and curation
    task. A placeholder folder shows its schema as "(schema to come)". A file
@@ -53,7 +53,7 @@ The page has four parts:
    If the DCC added rows to the Landscape, a table "Landscape rows added by
    the DCC" lists them: the row, dataset, folder, what it holds and why it
    was added. See [Rows added by the DCC](#rows-added-by-the-dcc).
-3. **Metadata.** One row per record type, in the fill order: its folder,
+3. **Metadata.** One row per record type: its folder,
    RecordSet, primary key (the upsert keys), curation task and the number of
    records already in the RecordSet.
 4. **How the metadata was pre-filled.** The sources of the records and file
