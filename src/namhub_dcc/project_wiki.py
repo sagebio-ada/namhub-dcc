@@ -9,11 +9,11 @@ The Metadata guide has:
 * how to contribute, with the order to fill the records in and why;
 * a table of the metadata: each record type, its RecordSet, primary key and
   curation task;
+* the file curation tasks that exist, if any;
 * how the metadata was pre-filled, from an optional CSV of sources.
 
 The Data guide has:
 
-* the file curation tasks that exist, if any;
 * if the project has Dataset entities at its top level, what they are and
   which folders their files are in;
 * a table of the datasets and their storage folders, one row per Landscape row;
@@ -453,6 +453,9 @@ def build_metadata_page(rows, state, prefill=None, today=None, data_page_id=None
     if others:
         names = " and ".join([", ".join(others[:-1]), others[-1]] if len(others) > 1 else others)
         lines += ["", f"The {names} {'folders have' if len(others) > 1 else 'folder has'} no task yet."]
+    file_tasks = file_tasks_section(rows, state)
+    if file_tasks:
+        lines += [""] + file_tasks
     lines += ["", "## How the metadata was pre-filled", ""]
     lines += prefill_section(rows, records, counts, state, prefill or {})
     return "\n".join(lines) + "\n"
@@ -470,9 +473,6 @@ def build_data_page(rows, state, landscape=None, today=None, metadata_page_id=No
          f"where each dataset's files go. The {metadata_guide} shows where their metadata is entered. It was last updated on "
          f"{today.isoformat()}."),
     ]
-    file_tasks = file_tasks_section(rows, state)
-    if file_tasks:
-        lines += [""] + file_tasks
     datasets = datasets_section(state.datasets())
     if datasets:
         lines += [""] + datasets

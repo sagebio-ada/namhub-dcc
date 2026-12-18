@@ -51,29 +51,29 @@ it was last updated.
    it (1 to 5, or "After Individual"), its folder, RecordSet,
    primary key (the upsert keys), curation task and the number of records
    already in the RecordSet.
-3. **How the metadata was pre-filled.** The sources of the records and file
+3. **File curation tasks.** Only if some folders already have a file task:
+   one row per task, with its folder, Landscape row and schema, and how to
+   open it from the Tasks and Actions tab, linked.
+4. **How the metadata was pre-filled.** The sources of the records and file
    metadata that were filled in before the project was shared.
 
 ### Data guide
 
-1. **File curation tasks.** Only if some folders already have a file task:
-   one row per task, with its folder, Landscape row and schema, and how to
-   open it from the Tasks and Actions tab, linked.
-2. **Datasets already in this project.** Only if the project has Dataset
+1. **Datasets already in this project.** Only if the project has Dataset
    entities at its top level, such as the GEO datasets the DCC curated. It
    says what a Dataset is: a curated collection that lists files living in
    the project's folders, not copies of them. One row per Dataset: its link,
    `Title`, source (`Repository` and `AlternateName`, for example "GEO
    GSE195688"), number of files, and the folders that hold them, with the
    number of files in each. These are read from Synapse on each run.
-3. **Datasets and folders.** One row per Landscape row with a folder: the
+2. **Datasets and folders.** One row per Landscape row with a folder: the
    `LandscapeId`, dataset name, `UploadByDate`, folder, schema and curation
    task. A placeholder folder shows its schema as "(schema to come)". A file
    folder with no task yet says the task is added when the folder has files.
    With `--landscape`, a note gives the number of Landscape rows that have no
    folder yet and why: folders are made only for the data that is coming
    next (see [plan-curation-tasks](plan-curation-tasks.md)).
-4. **Landscape rows added by the DCC.** Only if the DCC added rows to the
+3. **Landscape rows added by the DCC.** Only if the DCC added rows to the
    Landscape: the row, dataset, folder, what it holds and why it was added.
    See [Rows added by the DCC](#rows-added-by-the-dcc).
 
