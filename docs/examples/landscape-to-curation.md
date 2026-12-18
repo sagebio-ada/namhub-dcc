@@ -12,7 +12,7 @@ There are three steps:
 | --- | --- | --- |
 | 1. Plan | `plan-curation-tasks` | Reads the Landscape. Writes a CSV. Creates nothing in Synapse. |
 | 2. Create | `create-curation-tasks` | Reads the CSV. Creates the folders, RecordSets, file views and curation tasks. |
-| 3. Guide | `write-project-wiki` | Reads the CSV. Writes a wiki page that lists the folders, RecordSets and tasks for the TDC. |
+| 3. Guide | `write-project-wiki` | Reads the CSV. Writes two wiki pages that list the RecordSets, tasks and folders for the TDC. |
 
 ## The Landscape
 
@@ -128,23 +128,25 @@ its folder.
 
 ## Step 3: write the guide
 
-Write a wiki page that tells the TDC where to upload and where to enter
-metadata:
+Write two wiki pages that tell the TDC where to enter metadata and where to
+upload:
 
 ```bash
 namhub-dcc write-project-wiki \
     --project-id syn23456789 \
     --csv plan.csv \
     --landscape syn12345678 \
-    --dry-run --out guide.md
+    --dry-run --out guide
 ```
 
-Check `guide.md`, then run the command again without `--dry-run`. The page,
-"Data and metadata guide", is a subpage of the project wiki. It has a table
-of the datasets and their folders, a table of the record types in the order
-to fill them (Individual, Model, NAMs, Biospecimen, Exposure; Diagnosis and
-Treatment after Individual) with their RecordSets, primary keys
-and tasks, and how the metadata was pre-filled. See
+Check `guide/metadata_guide.md` and `guide/data_guide.md`, then run the
+command again without `--dry-run`. Both pages are subpages of the project
+wiki. The Metadata guide has how to contribute, a table of the record types
+in the order to fill them (Individual, Model, NAMs, Biospecimen, Exposure;
+Diagnosis and Treatment after Individual) with their RecordSets, primary keys
+and tasks, and how the metadata was pre-filled. The Data guide has the
+Dataset entities already in the project, a table of the datasets and their
+folders, and the Landscape rows the DCC added. See
 [write-project-wiki](../commands/write-project-wiki.md).
 
 ## Run the commands again
@@ -165,4 +167,4 @@ RecordSets.
   `UploadByDate` is within 365 days. Run both commands again, for example
   every month.
 - Run `write-project-wiki` after `create-curation-tasks`, so the guide links
-  the new folders and tasks. It replaces the text of its own page only.
+  the new folders and tasks. It replaces the text of its own two pages only.

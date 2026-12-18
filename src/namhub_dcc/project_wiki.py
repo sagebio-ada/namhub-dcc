@@ -1,26 +1,34 @@
-"""Write a project wiki page that guides a TDC through its folders and tasks.
+"""Write two project wiki pages that guide a TDC through its tasks and folders.
 
-The page is built from the plan CSV that ``create-curation-tasks`` reads, so
-it can be written, or shown with a dry run, before the folders exist. What
+The pages are built from the plan CSV that ``create-curation-tasks`` reads, so
+they can be written, or shown with a dry run, before the folders exist. What
 already exists in Synapse is linked: folders, RecordSets and curation tasks.
-The page has:
+
+The Metadata guide has:
 
 * how to contribute, with the order to fill the records in and why;
-* a table of the datasets and their storage folders, one row per Landscape row;
-* if the project has Dataset entities at its top level, what they are and
-  which folders their files are in;
 * a table of the metadata: each record type, its RecordSet, primary key and
   curation task;
 * how the metadata was pre-filled, from an optional CSV of sources.
 
-The page is a subpage of the project's wiki, found by its title and updated in
-place on later runs. If the project has no wiki, the page becomes its root.
+The Data guide has:
+
+* if the project has Dataset entities at its top level, what they are and
+  which folders their files are in;
+* a table of the datasets and their storage folders, one row per Landscape row;
+* the Landscape rows the DCC added, if any.
+
+Each page is a subpage of the project's wiki, found by its title and updated in
+place on later runs. The Metadata guide takes over the page earlier versions
+wrote, "Data and metadata guide", so links to it keep working. If the project
+has no wiki, the Metadata guide becomes its root and the Data guide its subpage.
 """
 
 import csv
 import datetime
 import json
 import logging
+import os
 
 from synapseclient.core.exceptions import SynapseHTTPError
 
@@ -40,8 +48,12 @@ from namhub_dcc.curation_plan import (
 
 log = logging.getLogger(__name__)
 
-DEFAULT_TITLE = "Data and metadata guide"
+METADATA_TITLE = "Metadata guide"
+DATA_TITLE = "Data guide"
+# The one page that earlier versions wrote. The Metadata guide takes it over.
+OLD_TITLE = "Data and metadata guide"
 SYNAPSE_URL = "https://www.synapse.org/Synapse:{}"
+WIKI_URL = "https://www.synapse.org/Synapse:{}/wiki/{}"
 PROFILE_URL = "https://www.synapse.org/Profile:{}"
 TEAM_URL = "https://www.synapse.org/Team:{}"
 PREFILL_COLUMNS = ("metadata", "sources")
@@ -110,7 +122,14 @@ class ProjectState:
 
         Each is a dict with ``id``, ``name``, ``title``, ``source``, ``files``
         and ``folders`` (``(folder name, file count)``, most files first).
+        Looked up once; both pages use it.
         """
+        if getattr(self, "_datasets", None) is None:
+            self._datasets = self._find_datasets()
+        return self._datasets
+
+    def _find_datasets(self):
+        """Look up the Dataset entities; see datasets()."""
         found, token = [], None
         while True:
             body = {"parentId": self.project_id, "includeTypes": ["dataset"]}
@@ -309,7 +328,7 @@ def dcc_rows_section(rows, landscape):
     if not added:
         return []
     lines = [
-        "### Landscape rows added by the DCC",
+        "## Landscape rows added by the DCC",
         "",
         "The DCC added these rows to the Landscape, so that data it had already curated has a folder.",
         "",
@@ -335,7 +354,7 @@ def datasets_section(datasets):
         "",
         ("A Dataset is a curated collection of files, shown as one table with its own description "
          "and metadata, here for a dataset that is already published. It holds no copies: it lists "
-         "files that live in the folders above, so the files and their metadata are the same in both "
+         "files that live in this project's folders, so the files and their metadata are the same in both "
          "places. When files are added or replaced, the DCC updates the Dataset and saves a new version."),
         "",
         "| Dataset | Title | Source | Files | Where its files are |",
@@ -366,23 +385,28 @@ def deferred_note(rows, landscape):
     )
 
 
-def build_markdown(rows, state, landscape=None, prefill=None, today=None):
-    """Return the Markdown of the guide page."""
+def page_link(text, project_id, page_id):
+    """A Markdown link to a wiki page of the project, or the text alone if the page is not there yet."""
+    return f"[{text}]({WIKI_URL.format(project_id, page_id)})" if page_id else text
+
+
+def build_metadata_page(rows, state, prefill=None, today=None, data_page_id=None):
+    """Return the Markdown of the Metadata guide."""
     today = today or datetime.date.today()
-    landscape = landscape_rows(landscape)
     records = record_rows(rows)
     assignee_ids = {r.get("assignee_id") or (state.tasks.get(r["full_task_name"]) or {}).get("assigneePrincipalId")
                     for r in rows if r.get("full_task_name")}
     teams = ", ".join(state.principal(t) for t in sorted(a for a in assignee_ids if a and a != "0"))
-    has_placeholders = any(r["record_or_file"] == "folder" and r.get("landscape_id") for r in rows)
+    data_guide = page_link(DATA_TITLE, state.project_id, data_page_id)
 
     lines = [
-        ("This page shows where each dataset's files go in this project and where its "
-        f"metadata is entered. It was last updated on {today.isoformat()}."),
+        (f"This page shows where the metadata of this project's datasets is entered. The {data_guide} "
+         f"shows {'the datasets already here and ' if state.datasets() else ''}where each dataset's "
+         f"files go. It was last updated on {today.isoformat()}."),
         "",
         "## How to contribute",
         "",
-        "1. Upload the files of each Landscape row to its folder, listed under Datasets and folders.",
+        f"1. Upload the files of each Landscape row to its folder, listed in the {data_guide}.",
         "2. Enter the metadata in the curation tasks"
         + (f", which are assigned to {teams}." if teams else "."),
         "3. Fill the records in this order: " + ", ".join(RECORD_FILL_ORDER) + ". A record refers to "
@@ -394,6 +418,33 @@ def build_markdown(rows, state, landscape=None, prefill=None, today=None):
         "after the Individual records. The Order column under Metadata shows this.",
         "4. Complete every required field, and the optional fields you have information for.",
     ]
+    lines += ["", "## Metadata", ""]
+    table, counts = metadata_table(records, state)
+    lines += table
+    others = [r["folder_name"] for r in rows if r["record_or_file"] == "folder" and not r.get("landscape_id")]
+    if others:
+        names = " and ".join([", ".join(others[:-1]), others[-1]] if len(others) > 1 else others)
+        lines += ["", f"The {names} {'folders have' if len(others) > 1 else 'folder has'} no task yet."]
+    lines += ["", "## How the metadata was pre-filled", ""]
+    lines += prefill_section(rows, records, counts, state, prefill or {})
+    return "\n".join(lines) + "\n"
+
+
+def build_data_page(rows, state, landscape=None, today=None, metadata_page_id=None):
+    """Return the Markdown of the Data guide."""
+    today = today or datetime.date.today()
+    landscape = landscape_rows(landscape)
+    has_placeholders = any(r["record_or_file"] == "folder" and r.get("landscape_id") for r in rows)
+    metadata_guide = page_link(METADATA_TITLE, state.project_id, metadata_page_id)
+
+    lines = [
+        (f"This page shows {'the datasets already in this project and ' if state.datasets() else ''}"
+         f"where each dataset's files go. The {metadata_guide} shows where their metadata is entered. It was last updated on "
+         f"{today.isoformat()}."),
+    ]
+    datasets = datasets_section(state.datasets())
+    if datasets:
+        lines += [""] + datasets
     lines += ["", "## Datasets and folders", ""]
     lines += dataset_table(rows, state, landscape)
     lines.append("")
@@ -410,18 +461,6 @@ def build_markdown(rows, state, landscape=None, prefill=None, today=None):
     added = dcc_rows_section(rows, landscape)
     if added:
         lines += [""] + added
-    datasets = datasets_section(state.datasets())
-    if datasets:
-        lines += [""] + datasets
-    lines += ["", "## Metadata", ""]
-    table, counts = metadata_table(records, state)
-    lines += table
-    others = [r["folder_name"] for r in rows if r["record_or_file"] == "folder" and not r.get("landscape_id")]
-    if others:
-        names = " and ".join([", ".join(others[:-1]), others[-1]] if len(others) > 1 else others)
-        lines += ["", f"The {names} {'folders have' if len(others) > 1 else 'folder has'} no task yet."]
-    lines += ["", "## How the metadata was pre-filled", ""]
-    lines += prefill_section(rows, records, counts, state, prefill or {})
     return "\n".join(lines) + "\n"
 
 
@@ -441,44 +480,88 @@ def wiki_headers(syn, project_id):
             return headers
 
 
-def store_page(syn, project_id, title, markdown, dry_run=False):
-    """Create or update the guide page. Return a sentence saying what was (or would be) done."""
-    headers = wiki_headers(syn, project_id)
+def find_page(headers, *titles):
+    """The wiki header with the first of the titles that is there, or None."""
+    for title in titles:
+        page = next((h for h in headers if h.get("title") == title), None)
+        if page:
+            return page
+    return None
+
+
+def store_page(syn, project_id, headers, title, markdown, parent_id=None, old_title=None, dry_run=False):
+    """Create or update one guide page.
+
+    The page is found by its title, or else by ``old_title`` (and renamed).
+    A new page goes below ``parent_id``, or else below the root page; with
+    no wiki at all it becomes the root. Return a sentence saying what was
+    (or would be) done, and the page ID (None if a dry run would create it).
+    """
     root = next((h for h in headers if not h.get("parentId")), None)
-    page = next((h for h in headers if h.get("title") == title), None)
+    page = find_page(headers, title, old_title) if old_title else find_page(headers, title)
     if page:
-        action = f"update the wiki page {page['id']} ({title!r})"
+        renamed = page.get("title") != title
+        action = f"update the wiki page {page['id']} ({page.get('title')!r}"
+        action += f", renamed {title!r})" if renamed else ")"
+        page["title"] = title
         if not dry_run:
             body = syn.restGET(f"/entity/{project_id}/wiki/{page['id']}")
             body["markdown"] = markdown
+            body["title"] = title
             syn.restPUT(f"/entity/{project_id}/wiki/{page['id']}", body=json.dumps(body))
-    elif root:
-        action = f"create the wiki page {title!r} below the root page {root['id']}"
-        if not dry_run:
-            body = {"title": title, "markdown": markdown, "parentWikiId": root["id"]}
-            page = syn.restPOST(f"/entity/{project_id}/wiki", body=json.dumps(body))
-            action += f" (page {page['id']})"
+        return ("would " if dry_run else "") + action, page["id"]
+    parent = parent_id or (root or {}).get("id")
+    if parent:
+        action = f"create the wiki page {title!r} below the page {parent}"
+        body = {"title": title, "markdown": markdown, "parentWikiId": parent}
     else:
         action = f"create the root wiki page {title!r} (the project has no wiki)"
-        if not dry_run:
-            page = syn.restPOST(f"/entity/{project_id}/wiki", body=json.dumps({"title": title, "markdown": markdown}))
-            action += f" (page {page['id']})"
-    return ("would " if dry_run else "") + action
+        body = {"title": title, "markdown": markdown}
+    if dry_run:
+        return "would " + action, None
+    page = syn.restPOST(f"/entity/{project_id}/wiki", body=json.dumps(body))
+    headers.append({"id": page["id"], "title": title, "parentId": body.get("parentWikiId")})
+    return action + f" (page {page['id']})", page["id"]
 
 
 def write_project_wiki(syn, project_id, csv_path, parent_id=None, landscape_id=None, prefill_path=None,
-                       title=DEFAULT_TITLE, out_path=None, dry_run=False):
-    """Build the guide page and write it to the project wiki (not with ``dry_run``)."""
+                       out_dir=None, dry_run=False):
+    """Build the two guide pages and write them to the project wiki (not with ``dry_run``).
+
+    Return the Markdown of the Metadata guide and of the Data guide.
+    """
     rows = read_rows(csv_path)
     prefill = read_prefill(prefill_path) if prefill_path else None
     if parent_id is None:
         parent_id = syn.findEntityId(DATA_FOLDER, project_id)
     state = ProjectState(syn, project_id, parent_id)
     landscape = read_landscape(syn, landscape_id) if landscape_id else None
-    markdown = build_markdown(rows, state, landscape, prefill)
-    if out_path:
-        with open(out_path, "w", encoding="utf-8") as handle:
-            handle.write(markdown)
-        log.info("wrote the page to %s", out_path)
-    log.info("%s", store_page(syn, project_id, title, markdown, dry_run))
-    return markdown
+    headers = wiki_headers(syn, project_id)
+    metadata_id = (find_page(headers, METADATA_TITLE, OLD_TITLE) or {}).get("id")
+    data_id = (find_page(headers, DATA_TITLE) or {}).get("id")
+
+    # The Metadata guide is written first, so that with no wiki it becomes the
+    # root, and the Data guide goes below the same parent. Each links to the
+    # other; a page that is created here is linked by a second update.
+    metadata = build_metadata_page(rows, state, prefill, data_page_id=data_id)
+    action, new_metadata_id = store_page(syn, project_id, headers, METADATA_TITLE, metadata,
+                                         old_title=OLD_TITLE, dry_run=dry_run)
+    log.info("%s", action)
+    # Below the Metadata guide's parent: the root page, or the Metadata guide
+    # itself if it is the root (store_page falls back to the root).
+    data_parent = (find_page(headers, METADATA_TITLE, OLD_TITLE) or {}).get("parentId")
+    data = build_data_page(rows, state, landscape, metadata_page_id=new_metadata_id)
+    action, new_data_id = store_page(syn, project_id, headers, DATA_TITLE, data, parent_id=data_parent,
+                                     dry_run=dry_run)
+    log.info("%s", action)
+    if new_data_id and new_data_id != data_id:
+        metadata = build_metadata_page(rows, state, prefill, data_page_id=new_data_id)
+        action, _ = store_page(syn, project_id, headers, METADATA_TITLE, metadata, dry_run=dry_run)
+        log.info("%s, to link the new Data guide", action)
+    if out_dir:
+        os.makedirs(out_dir, exist_ok=True)
+        for name, markdown in (("metadata_guide.md", metadata), ("data_guide.md", data)):
+            with open(os.path.join(out_dir, name), "w", encoding="utf-8") as handle:
+                handle.write(markdown)
+        log.info("wrote the pages to %s", out_dir)
+    return metadata, data
